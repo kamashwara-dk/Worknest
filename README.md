@@ -1,276 +1,115 @@
-# WorkNest — Your team's daily command center
+# WorkNest
 
-A full-featured, multi-tenant internal productivity platform. Teams create private workspaces, invite members via link or join code, and collaborate across tasks, real-time chat (channels + DMs), leaves, documents, and analytics — all in one place.
+WorkNest puts a team's week in one place: who is away, what is due, and the chat and documents around it. Each team has its own workspace, and nothing is shared between workspaces.
 
----
+Live at [worknest-ai.vercel.app](https://worknest-ai.vercel.app). Built by [Kamashwara D K](https://github.com/kamashwara-dk).
 
-## Feature Highlights
+## What it does
 
-| Feature | Description |
-|---------|-------------|
-| **Multi-tenant Workspaces** | Isolated workspaces — all data scoped per workspace. Switch between workspaces from the picker. |
-| **Workspace Join Code** | Short `XXX-XXX` code owners share. Anyone types it on the Join tab to become a member instantly. |
-| **Reusable Invite Links** | Owners generate `/invite/[token]` URLs with optional max-uses and expiry. |
-| **Role-Based Access Control** | Four roles: Owner · Admin · Manager · Member. Invite tools are Owner-only. |
-| **Private Notes** | Personal note-taking dashboard — never shared, never workspace-scoped. Share notes as announcements. |
-| **Direct Messages** | WhatsApp-style 1-on-1 DMs alongside channels. Presence indicators show who's online. |
-| **Two-Tiered Announcements** | Workspace announcements (Manager+) and system-wide Global announcements (Super Admin). |
-| **Note → Announcement** | Share a private note as a workspace announcement with one click. |
-| **Optimistic Chat** | Messages appear instantly in the UI before the server confirms — with automatic rollback on error. |
-| **Task Delete Permissions** | Only the task creator or workspace owner can delete a task. |
-| **Leave / Delete Workspace** | Members can leave; owners can permanently delete (requires typing the name to confirm). |
-| **Feedback Space** | Chat-style feedback widget on the landing page — visitors drop thoughts in real time. |
-| **Developer Footer** | Clean footer with developer profile picture, name, and social links. |
-| **PWA Support** | Installable on mobile home screens via Web App Manifest + Service Worker. |
-| **Admin Feedback System** | Authenticated users submit feedback from the dashboard. Super Admins read all submissions at `/admin/feedback`. |
-| **Auth State Fix** | Zustand `useAuthStore` + `AuthProvider` — login/logout updates the UI instantly without a hard refresh. |
+| Area | What people can do |
+|---|---|
+| This week | See every day's due tasks and who is away, then what is waiting for them |
+| Tasks | Use a board or a list, drag cards or move them from the keyboard, filter by person and priority |
+| Leave | Request time off, approve or decline it, and see a month calendar of who is away |
+| Chat | Talk in channels and direct messages, with unread counts and online status |
+| Documents | Write rich text that saves as you type, private until shared |
+| People and settings | Look someone up, invite by email, link or code, change roles, remove people |
+| Announcements | Post to a workspace, or to everyone as a WorkNest administrator |
+| Analytics | See what was created and finished, and download it as CSV |
+| My notes | Keep private notes that follow you between workspaces |
 
----
+Press Ctrl+K (or Cmd+K) anywhere in a workspace to search tasks, documents and people.
 
-## Tech Stack
+The sun or moon button at the top of each page switches between the light and dark themes. WorkNest works on phones, tablets and desktops in either orientation, and can be installed as an app: open the account menu and choose **Install the app**.
 
-| Layer | Technology |
-|-------|-----------|
-| Framework | Next.js 16 (App Router, Server + Client Components) |
-| Language | TypeScript (strict mode) |
-| Styling | Tailwind CSS v4 (responsive, mobile-first) |
-| Animations | Framer Motion v12 |
-| State | Zustand v5 + TanStack React Query v5 |
-| API | tRPC v11 (end-to-end type-safe) |
-| ORM | Prisma v5 |
-| Database | Supabase (PostgreSQL + Realtime + Storage) |
-| Auth | Supabase Auth (email/password + Google OAuth) |
-| Real-time | Supabase Realtime (channels, DMs, presence) |
-| Email | Resend SDK |
-| Cache / Rate-limit | Upstash Redis |
-| Forms | React Hook Form v7 + Zod v4 |
-| Charts | Recharts v3 |
-| Drag & Drop | @dnd-kit |
-| Rich Text | Tiptap v3 |
-| Icons | lucide-react |
+## Run it locally
 
-> **Note:** The backend is Next.js API routes + tRPC — not a separate Flask server. All server logic lives in `src/server/routers/`.
+You need Node 20 or newer and a Supabase project.
 
----
+1. Install the packages.
 
-## Getting Started
+   ```bash
+   git clone https://github.com/kamashwara-dk/Worknest.git
+   cd Worknest
+   npm install
+   ```
 
-### 1. Clone and install
+2. Create `.env.local`.
 
-```bash
-git clone https://github.com/kamashwara-dk/Worknest.git
-cd Worknest
-npm install
-```
+   ```bash
+   NEXT_PUBLIC_SUPABASE_URL=
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=
+   SUPABASE_SERVICE_ROLE_KEY=      # only used by the signed-in browser tests
 
-### 2. Configure environment variables
+   DATABASE_URL="postgresql://...:6543/postgres?pgbouncer=true&connection_limit=5"
+   DIRECT_URL="postgresql://...:5432/postgres"
 
-Create `.env.local`:
+   NEXT_PUBLIC_APP_URL=http://localhost:3000
 
-```bash
-# Supabase
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
+   # Optional. Without these, join codes are not rate limited and no email is sent.
+   UPSTASH_REDIS_REST_URL=
+   UPSTASH_REDIS_REST_TOKEN=
+   RESEND_API_KEY=
+   RESEND_FROM_EMAIL=
+   ```
 
-# Database — Transaction pooler for runtime, Direct for migrations
-DATABASE_URL="postgresql://...?pgbouncer=true&connection_limit=1"
-DIRECT_URL="postgresql://..."
+3. Create the tables in a **new, empty** database.
 
-# App
-NEXT_PUBLIC_APP_URL=http://localhost:3000
+   ```bash
+   npm run db:push
+   ```
 
-# Upstash Redis
-UPSTASH_REDIS_REST_URL=
-UPSTASH_REDIS_REST_TOKEN=
+4. Open the Supabase SQL editor and run [`prisma/sql/001_realtime_security_storage.sql`](prisma/sql/001_realtime_security_storage.sql). It turns on live chat and notifications, row-level security, profile photo storage and indexes. Without it the app still works, but chat refreshes every few seconds instead of instantly and photos cannot be uploaded.
 
-# Resend (email)
-RESEND_API_KEY=
-RESEND_FROM_EMAIL=noreply@yourdomain.com
-```
+5. In Supabase, under Authentication, add `http://localhost:3000/auth/callback` to the redirect URLs. Turn on Google if you want it.
 
-### 3. Set up the database
+6. Start the app with `npm run dev` and open http://localhost:3000.
+
+> `npm run db:seed` deletes everything in the database before adding sample data. It refuses to run unless `CONFIRM_WIPE_DATABASE` is set to the database host.
+
+## Check your changes
 
 ```bash
-npm run db:push     # Push schema to Supabase
-npm run db:seed     # Create admin user + default workspace
+npm run type-check
+npm run lint
+npm test                 # permissions, workspace isolation, utilities; no database needed
+npm run build && npm run test:e2e
 ```
 
-The seed prints the workspace join code and login credentials.
+The browser tests cover the public pages by default. To include the signed-in ones, set `E2E_SIGNED_IN=1`. They create two temporary accounts and a workspace named "E2E test workspace" **in the database from `.env.local`**, then delete exactly those. They never send email.
 
-### 4. Configure Supabase
+## Roles
 
-In your Supabase dashboard:
-1. **Auth → Providers** — enable Email and Google OAuth
-2. **Auth → URL Configuration** — add `http://localhost:3000/auth/callback`
-3. **Database → Realtime** — enable for `Message` and `Notification` tables
+| | Member | Manager | Admin | Owner |
+|---|---|---|---|---|
+| Work with tasks, chat, documents and their own leave | Yes | Yes | Yes | Yes |
+| Approve leave, post announcements, create channels, invite by email | | Yes | Yes | Yes |
+| See private channels | | Yes | Yes | Yes |
+| Change roles, remove people, rename the workspace | | | Yes | Yes |
+| See the join code, make invite links, delete the workspace | | | | Yes |
 
-### 5. Run the development server
+A task can be deleted by whoever created it or by the owner. The server checks every one of these; hiding a button is only a convenience.
 
-```bash
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000)
-
----
-
-## User Flow
+## How the code is laid out
 
 ```
-Register / Login
-    ↓
-/workspaces  (workspace picker)
-    ├── Select existing workspace  →  /w/[slug]/dashboard
-    ├── Create new workspace       →  /workspaces/new
-    └── Join a workspace           →  type join code  OR  paste invite link
-            ↓
-/w/[slug]/dashboard      workspace home — KPIs, tasks, announcements
-/w/[slug]/tasks          Kanban board + list view
-/w/[slug]/chat           Channels + 1-on-1 Direct Messages with presence
-/w/[slug]/leaves         Leave requests + approvals
-/w/[slug]/documents      Rich text document hub
-/w/[slug]/team           Member directory
-/w/[slug]/announcements  Workspace + Global tabs
-/w/[slug]/analytics      Charts, heatmaps, CSV export
-/w/[slug]/settings       Owner: invite tools, delete | Members: leave
-/notes                   Private notes (share to announcements)
-/profile                 Personal profile
-/invite/[token]          Invite link acceptance page
+prisma/schema.prisma      tables
+prisma/sql/               database settings Prisma cannot express
+src/app/                  routes; /w/[slug]/* pages re-export the ones in (app)
+src/components/ui/        buttons, fields, dialogs and other shared parts
+src/components/week/      the week strip, used on the landing page and dashboard
+src/server/routers/       the API (tRPC); every query is scoped to a workspace
+src/server/selects.ts     the only user fields the API may return
+src/app/globals.css       colours and type, light and dark
+tests/unit, tests/e2e     Jest and Playwright
 ```
 
----
+Built with Next.js 16, React 19, TypeScript, Tailwind CSS 4, tRPC, Prisma and Supabase. [PROJECT_DETAILS.md](PROJECT_DETAILS.md) goes deeper.
 
-## Role-Based Access Control
+## Deploy
 
-| Action | Member | Manager | Admin | Owner | Super Admin |
-|--------|--------|---------|-------|-------|-------------|
-| View workspace data | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Send channel messages / DMs | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Create tasks | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Delete own tasks | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Delete any task | ❌ | ❌ | ❌ | ✅ | ✅ |
-| Approve/reject leaves | ❌ | ✅ | ✅ | ✅ | — |
-| Create workspace announcements | ❌ | ✅ | ✅ | ✅ | — |
-| Share note as announcement | ❌ | ✅ | ✅ | ✅ | — |
-| Manage member roles | ❌ | ❌ | ✅ | ✅ | — |
-| View join code | ❌ | ❌ | ❌ | ✅ | — |
-| Create invite links | ❌ | ❌ | ❌ | ✅ | — |
-| Delete workspace | ❌ | ❌ | ❌ | ✅ | — |
-| Leave workspace | ✅ | ✅ | ✅ | ❌ | — |
-| Post global announcements | ❌ | ❌ | ❌ | ❌ | ✅ |
+Import the repository in Vercel and add the variables above. `vercel.json` runs the server in Seoul (`icn1`), next to the Supabase database. If you use a database elsewhere, change it to the nearest region: every query makes the trip.
 
----
-
-## Project Structure
-
-```
-worknest/
-├── prisma/
-│   ├── schema.prisma          # Full multi-tenant schema
-│   └── seed.ts                # Admin + workspace seeder
-├── src/
-│   ├── app/
-│   │   ├── (landing)/         # Public landing page
-│   │   ├── (auth)/            # Login & Register
-│   │   ├── (app)/             # Workspace-agnostic routes
-│   │   │   ├── notes/         # Private notes (share to announcements)
-│   │   │   └── profile/
-│   │   ├── (workspaces)/      # Workspace picker + create
-│   │   ├── w/[slug]/          # Workspace-scoped routes
-│   │   │   ├── chat/          # Channels + DMs
-│   │   │   ├── announcements/ # Two-tiered (workspace + global)
-│   │   │   └── settings/      # RBAC settings
-│   │   └── invite/[token]/    # Invite link acceptance
-│   ├── components/
-│   │   ├── chat/
-│   │   │   ├── ChannelList.tsx
-│   │   │   ├── DMList.tsx         # DM sidebar with presence dots
-│   │   │   ├── MessageList.tsx    # Infinite scroll, optimistic UI
-│   │   │   ├── MessageInput.tsx   # Optimistic send with rollback
-│   │   │   └── MessageBubble.tsx
-│   │   ├── layout/            # Sidebar, Topbar, WorkspaceBootstrap
-│   │   └── tasks/             # Kanban, TaskCard, TaskModal
-│   ├── server/routers/
-│   │   ├── chat.ts            # channels + dm sub-routers
-│   │   ├── announcements.ts   # workspace + global + shareFromNote
-│   │   ├── workspaces.ts      # CRUD, join code, invite links
-│   │   ├── notes.ts           # Private notes
-│   │   └── ...
-│   ├── hooks/
-│   │   ├── useRealtimeMessages.ts  # Scoped Supabase subscription
-│   │   └── usePresence.ts          # Supabase Presence for online status
-│   └── store/
-│       ├── useWorkspaceStore.ts
-│       └── useChatStore.ts    # Messages, unread counts, online users
-└── .github/workflows/ci.yml
-```
-
----
-
-## Available Scripts
-
-```bash
-npm run dev          # Development server
-npm run build        # prisma generate + next build
-npm run start        # Production server
-npm run type-check   # TypeScript check
-npm run db:generate  # Regenerate Prisma client
-npm run db:push      # Push schema to DB
-npm run db:seed      # Seed admin + workspace
-npm run db:studio    # Prisma Studio GUI
-npm run test         # Unit tests
-npm run test:e2e     # Playwright e2e tests
-```
-
----
-
-## PWA — Install on Mobile Home Screen
-
-WorkNest ships with a Web App Manifest and Service Worker so it can be installed as a native-feeling app on any mobile device.
-
-### What's included
-| File | Purpose |
-|------|---------|
-| `public/manifest.json` | App name, icons, theme colour, start URL |
-| `public/sw.js` | Caches static assets, serves offline fallback |
-| `src/app/layout.tsx` | Registers SW, adds `<meta>` tags for iOS/Android |
-
-### Steps to install
-
-**Android (Chrome)**
-1. Open `https://worknest-ai.vercel.app` in Chrome
-2. Tap the **⋮ menu → "Add to Home screen"**
-3. Confirm — the WorkNest icon appears on your home screen
-
-**iOS (Safari)**
-1. Open the URL in Safari
-2. Tap the **Share button (□↑) → "Add to Home Screen"**
-3. Tap **Add** — the app opens full-screen without browser chrome
-
-**Desktop (Chrome / Edge)**
-1. Look for the **install icon (⊕)** in the address bar
-2. Click **Install** — WorkNest opens as a standalone window
-
-### Icon requirements
-The manifest references `icon-192.png` and `icon-512.png`. Generate them from `worknest-icon.svg`:
-```bash
-# Using Inkscape CLI (or any SVG→PNG converter)
-inkscape -w 192 -h 192 public/worknest-icon.svg -o public/icon-192.png
-inkscape -w 512 -h 512 public/worknest-icon.svg -o public/icon-512.png
-```
-Or use an online tool like [realfavicongenerator.net](https://realfavicongenerator.net).
-
----
-
-## Deployment (Vercel)
-
-1. Push to GitHub
-2. Import in Vercel → add all env vars
-3. Deploy — `prisma generate` runs automatically before `next build`
-
----
-
-## License
+## Licence
 
 MIT
