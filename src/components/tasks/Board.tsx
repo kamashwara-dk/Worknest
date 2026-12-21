@@ -157,7 +157,7 @@ export function Board(props: BoardProps) {
       onDragCancel={() => setDragging(null)}
       onDragEnd={onDragEnd}
     >
-      <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-3 lg:mx-0 lg:px-0">
+      <div className="relative -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-3 lg:mx-0 lg:px-0">
         {COLUMNS.map((status) => (
           <Column key={status} {...props} status={status} tasks={props.tasks.filter((t) => t.status === status)} />
         ))}

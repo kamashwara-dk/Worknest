@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
+import { useTaskCache } from '@/hooks/useTaskCache';
 import { trpc } from '@/lib/trpc/client';
 import { dayFromInput, dayKey, PRIORITY_LABEL, STATUS_LABEL } from '@/lib/utils';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -29,7 +30,7 @@ export function parseTags(value: string): string[] {
 }
 
 function TaskForm({ task, initialStatus, close }: { task: Task | null; initialStatus: TaskStatus; close: () => void }) {
-  const utils = trpc.useUtils();
+  const cache = useTaskCache();
   const { data: members } = trpc.users.list.useQuery();
   const { data: me } = trpc.users.me.useQuery();
   const role = useWorkspaceStore((s) => s.workspaceRole);
@@ -49,16 +50,22 @@ function TaskForm({ task, initialStatus, close }: { task: Task | null; initialSt
     },
   });
 
-  const done = (message: string) => () => {
+  const saved = (message: string) => (result: Task) => {
+    cache.put(result);
     toast.success(message);
-    void utils.tasks.invalidate();
-    void utils.analytics.invalidate();
     close();
   };
   const onError = (e: { message: string }) => toast.error(e.message);
-  const create = trpc.tasks.create.useMutation({ onSuccess: done('Task created'), onError });
-  const update = trpc.tasks.update.useMutation({ onSuccess: done('Task saved'), onError });
-  const remove = trpc.tasks.delete.useMutation({ onSuccess: done('Task deleted'), onError });
+  const create = trpc.tasks.create.useMutation({ onSuccess: saved('Task created'), onError });
+  const update = trpc.tasks.update.useMutation({ onSuccess: saved('Task saved'), onError });
+  const remove = trpc.tasks.delete.useMutation({
+    onSuccess: (_result, { id }) => {
+      cache.drop(id);
+      toast.success('Task deleted');
+      close();
+    },
+    onError,
+  });
 
   const onSubmit = (values: FormValues) => {
     const payload = {

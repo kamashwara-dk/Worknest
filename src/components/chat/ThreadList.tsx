@@ -115,8 +115,10 @@ function ChannelForm({ onDone }: { onDone: (id?: string) => void }) {
   const [error, setError] = useState<string>();
 
   const create = trpc.chat.channels.create.useMutation({
-    onSuccess: async (channel) => {
-      await utils.chat.channels.list.invalidate();
+    onSuccess: (channel) => {
+      utils.chat.channels.list.setData(undefined, (list) =>
+        list && [...list, { ...channel, _count: { messages: 0 } }]);
+      void utils.chat.channels.list.invalidate();
       toast.success(`Created #${channel.name}`);
       onDone(channel.id);
     },
