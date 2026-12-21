@@ -1,198 +1,141 @@
 'use client';
 
 import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Search, Mail, Phone, Building2 } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { MessageSquare } from 'lucide-react';
+import { Avatar } from '@/components/ui/Avatar';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Dialog } from '@/components/ui/Dialog';
+import { SearchInput, Select } from '@/components/ui/Field';
+import { EmptyState, ErrorState, PageHeader, SkeletonList } from '@/components/ui/Page';
 import { trpc } from '@/lib/trpc/client';
-import { fadeUp, staggerContainer } from '@/lib/animations';
-import type { User } from '@/types';
-
-const departments = [
-  'All', 'Engineering', 'Product', 'Design', 'Marketing',
-  'Sales', 'HR', 'Finance', 'Operations',
-];
-
-const roleColors: Record<string, string> = {
-  ADMIN: 'text-red-400 bg-red-400/10 border-red-400/20',
-  MANAGER: 'text-amber-400 bg-amber-400/10 border-amber-400/20',
-  EMPLOYEE: 'text-blue-400 bg-blue-400/10 border-blue-400/20',
-};
+import { formatDay, isManagerRole, ROLE_LABEL } from '@/lib/utils';
+import { useChatStore } from '@/store/useChatStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import type { Member } from '@/types';
 
 export default function TeamPage() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const personId = useSearchParams().get('person');
+  const { workspaceSlug, workspaceRole } = useWorkspaceStore();
+  const online = useChatStore((s) => s.onlineUserIds);
+  const { data: me } = trpc.users.me.useQuery();
+  const members = trpc.users.list.useQuery();
   const [search, setSearch] = useState('');
   const [department, setDepartment] = useState('');
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
-  const { data: users, isLoading } = trpc.users.list.useQuery({
-    search: search || undefined,
-    department: department || undefined,
-  });
+  const all = members.data ?? [];
+  const departments = [...new Set(all.map((m) => m.department).filter((d): d is string => !!d))].sort();
+  const q = search.trim().toLowerCase();
+  const visible = all.filter((m) =>
+    (!department || m.department === department) &&
+    (!q || [m.name, m.email, m.designation].some((v) => v?.toLowerCase().includes(q))));
+  const person = all.find((m) => m.id === personId);
 
   return (
-    <motion.div
-      variants={staggerContainer}
-      initial="hidden"
-      animate="visible"
-      className="max-w-7xl mx-auto space-y-6"
-    >
-      {/* Header */}
-      <motion.div variants={fadeUp}>
-        <h1 className="font-display text-2xl font-bold text-white">Team Directory</h1>
-        <p className="text-zinc-400 text-sm mt-1">{users?.length ?? 0} active members</p>
-      </motion.div>
+    <>
+      <PageHeader
+        title="People"
+        description={members.data && `${all.length} in this workspace`}
+        actions={isManagerRole(workspaceRole) && (
+          <Button asChild><Link href={`/w/${workspaceSlug}/settings#invite`}>Invite people</Link></Button>
+        )}
+      />
 
-      {/* Filters */}
-      <motion.div variants={fadeUp} className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-xs">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search team members..."
-            className="w-full pl-8 pr-3 py-2 rounded-lg bg-surface border border-border text-white placeholder-zinc-600 focus:outline-none focus:border-primary text-sm transition-colors"
-          />
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {departments.map((dept) => (
-            <button
-              key={dept}
-              onClick={() => setDepartment(dept === 'All' ? '' : dept)}
-              className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
-                (dept === 'All' && !department) || department === dept
-                  ? 'bg-primary text-white'
-                  : 'bg-surface border border-border text-zinc-400 hover:text-white hover:bg-[#112540]'
-              }`}
-            >
-              {dept}
-            </button>
-          ))}
-        </div>
-      </motion.div>
-
-      {/* Team grid */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {[...Array(8)].map((_, i) => (
-            <div key={i} className="h-48 bg-surface rounded-xl animate-pulse" />
-          ))}
-        </div>
+      {members.isLoading ? (
+        <SkeletonList />
+      ) : members.isError ? (
+        <ErrorState message={members.error.message} onRetry={() => void members.refetch()} />
       ) : (
-        <motion.div
-          variants={staggerContainer}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
-        >
-          {users?.map((user) => (
-            <motion.div
-              key={user.id}
-              variants={fadeUp}
-              whileHover={{ y: -2 }}
-              onClick={() => setSelectedUser(user as User)}
-              className="glass-card rounded-xl p-5 cursor-pointer hover:shadow-card-hover transition-all duration-300 group"
-            >
-              <div className="flex flex-col items-center text-center">
-                <div className="relative mb-3">
-                  <img
-                    src={user.avatar ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=178582&color=fff&size=64`}
-                    alt={user.name}
-                    className="w-16 h-16 rounded-full object-cover border-2 border-border group-hover:border-primary transition-colors"
-                  />
-                  <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-secondary border-2 border-background" />
-                </div>
-
-                <h3 className="font-display font-semibold text-white text-sm mb-0.5">{user.name}</h3>
-                <p className="text-zinc-500 text-xs mb-2">{user.designation ?? 'Team Member'}</p>
-
-                <span className={`text-xs px-2 py-0.5 rounded-full border mb-3 ${roleColors[user.role]}`}>
-                  {user.role}
-                </span>
-
-                {user.department && (
-                  <div className="flex items-center gap-1 text-xs text-zinc-500">
-                    <Building2 size={11} />
-                    {user.department}
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          ))}
-
-          {users?.length === 0 && (
-            <div className="col-span-full text-center py-12 text-zinc-600">
-              No team members found
-            </div>
+        <>
+          <div className="mb-4 flex flex-wrap gap-2">
+            <SearchInput label="Search people" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-52 flex-1 sm:max-w-72" />
+            {departments.length > 1 && (
+              <Select aria-label="Department" value={department} onChange={(e) => setDepartment(e.target.value)} className="w-48">
+                <option value="">Every department</option>
+                {departments.map((d) => <option key={d}>{d}</option>)}
+              </Select>
+            )}
+          </div>
+          {visible.length === 0 ? (
+            <EmptyState title="Nobody matches">Try part of a name, email or job title.</EmptyState>
+          ) : (
+            <ul className="grid gap-x-10 sm:grid-cols-2">
+              {visible.map((m) => (
+                <li key={m.id} className="border-b border-line">
+                  <button
+                    type="button"
+                    onClick={() => router.push(`${pathname}?person=${m.id}`, { scroll: false })}
+                    className="group flex w-full items-center gap-3 py-3 text-left"
+                  >
+                    <Avatar name={m.name} src={m.avatar} size="md" online={online.has(m.id)} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold group-hover:underline">{m.name}{m.id === me?.id && ' (you)'}</span>
+                      <span className="block truncate text-[0.9375rem] text-ink-soft">
+                        {[m.designation, m.department].filter(Boolean).join(', ') || m.email}
+                      </span>
+                    </span>
+                    {m.workspaceRole !== 'MEMBER' && <Badge>{ROLE_LABEL[m.workspaceRole]}</Badge>}
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
-        </motion.div>
+        </>
       )}
 
-      {/* User detail drawer */}
-      {selectedUser && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end"
-          onClick={() => setSelectedUser(null)}
-        >
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
-          <motion.div
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className="relative w-full max-w-sm bg-surface border-l border-border h-full overflow-y-auto p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={() => setSelectedUser(null)}
-              className="absolute top-4 right-4 text-zinc-400 hover:text-white"
-            >
-              ✕
-            </button>
+      <Dialog
+        side="right"
+        open={!!person}
+        onOpenChange={(open) => !open && router.replace(pathname, { scroll: false })}
+        title={person?.name ?? ''}
+      >
+        {person && <Profile person={person} isMe={person.id === me?.id} slug={workspaceSlug!} />}
+      </Dialog>
+    </>
+  );
+}
 
-            <div className="flex flex-col items-center text-center mb-6">
-              <img
-                src={selectedUser.avatar ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedUser.name)}&background=178582&color=fff&size=96`}
-                alt={selectedUser.name}
-                className="w-24 h-24 rounded-full border-2 border-primary mb-4"
-              />
-              <h2 className="font-display text-xl font-bold text-white">{selectedUser.name}</h2>
-              <p className="text-zinc-400 text-sm">{selectedUser.designation ?? 'Team Member'}</p>
-              <span className={`text-xs px-2 py-0.5 rounded-full border mt-2 ${roleColors[selectedUser.role]}`}>
-                {selectedUser.role}
-              </span>
-            </div>
+function Profile({ person, isMe, slug }: { person: Member; isMe: boolean; slug: string }) {
+  const links = [
+    ['LinkedIn', person.linkedinUrl], ['GitHub', person.githubUrl], ['Twitter', person.twitterUrl], ['Website', person.websiteUrl],
+  ].filter((l): l is [string, string] => !!l[1]);
+  const facts: [string, React.ReactNode][] = [
+    ['Role', ROLE_LABEL[person.workspaceRole]],
+    ['Job title', person.designation],
+    ['Department', person.department],
+    ['Email', <a key="e" href={`mailto:${person.email}`} className="break-all text-teal underline">{person.email}</a>],
+    ['Phone', person.phone && <a key="p" href={`tel:${person.phone}`} className="text-teal underline">{person.phone}</a>],
+    ['Joined', formatDay(person.memberSince)],
+  ];
 
-            <div className="space-y-4">
-              {selectedUser.department && (
-                <div className="flex items-center gap-3 p-3 rounded-lg bg-[#112540]">
-                  <Building2 size={16} className="text-zinc-400" />
-                  <div>
-                    <p className="text-xs text-zinc-500">Department</p>
-                    <p className="text-sm text-white">{selectedUser.department}</p>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center gap-3 p-3 rounded-lg bg-[#112540]">
-                <Mail size={16} className="text-zinc-400" />
-                <div>
-                  <p className="text-xs text-zinc-500">Email</p>
-                  <p className="text-sm text-white">{selectedUser.email}</p>
-                </div>
-              </div>
-
-              {selectedUser.phone && (
-                <div className="flex items-center gap-3 p-3 rounded-lg bg-[#112540]">
-                  <Phone size={16} className="text-zinc-400" />
-                  <div>
-                    <p className="text-xs text-zinc-500">Phone</p>
-                    <p className="text-sm text-white">{selectedUser.phone}</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </motion.div>
-        </div>
+  return (
+    <>
+      <Avatar name={person.name} src={person.avatar} size="xl" />
+      {person.bio && <p className="mt-4 break-words whitespace-pre-wrap">{person.bio}</p>}
+      <dl className="mt-5 divide-y divide-line border-y border-line">
+        {facts.filter(([, value]) => value).map(([label, value]) => (
+          <div key={label} className="flex gap-4 py-2.5">
+            <dt className="w-24 shrink-0 text-ink-soft">{label}</dt>
+            <dd className="min-w-0">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {links.length > 0 && (
+        <ul className="mt-4 flex flex-wrap gap-4">
+          {links.map(([label, url]) => (
+            <li key={label}><a href={url} target="_blank" rel="noopener noreferrer" className="text-teal underline">{label}</a></li>
+          ))}
+        </ul>
       )}
-    </motion.div>
+      <Button asChild className="mt-6">
+        {isMe
+          ? <Link href="/profile">Edit my profile</Link>
+          : <Link href={`/w/${slug}/chat?with=${person.id}`}><MessageSquare size={17} aria-hidden /> Message</Link>}
+      </Button>
+    </>
   );
 }

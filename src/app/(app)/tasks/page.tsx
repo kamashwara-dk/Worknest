@@ -1,214 +1,187 @@
 'use client';
 
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Plus, LayoutGrid, List, Search } from 'lucide-react';
+import { useDeferredValue, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Plus } from 'lucide-react';
+import { toast } from 'sonner';
+import { Board } from '@/components/tasks/Board';
+import { TaskDialog } from '@/components/tasks/TaskDialog';
+import { Avatar } from '@/components/ui/Avatar';
+import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { SearchInput, Select } from '@/components/ui/Field';
+import { EmptyState, ErrorState, PageHeader, Panel, SkeletonList } from '@/components/ui/Page';
+import { Segmented } from '@/components/ui/Tabs';
 import { trpc } from '@/lib/trpc/client';
-import { KanbanBoard } from '@/components/tasks/KanbanBoard';
-import { TaskModal } from '@/components/tasks/TaskModal';
-import { fadeUp, staggerContainer } from '@/lib/animations';
-import { getPriorityColor, getStatusColor, formatDate } from '@/lib/utils';
-import type { Task } from '@/types';
-
-type ViewMode = 'kanban' | 'list';
+import { formatDay, PRIORITY_LABEL } from '@/lib/utils';
+import type { Priority, Task, TaskStatus } from '@/types';
 
 export default function TasksPage() {
-  const [view, setView] = useState<ViewMode>('kanban');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
-  const [search, setSearch] = useState('');
-  const [filterPriority, setFilterPriority] = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const utils = trpc.useUtils();
 
-  const { data, isLoading } = trpc.tasks.list.useQuery({
-    search: search || undefined,
-    priority: (filterPriority as Task['priority']) || undefined,
-    status: (filterStatus as Task['status']) || undefined,
-    limit: 100,
+  const [view, setView] = useState<'board' | 'list'>('board');
+  const [search, setSearch] = useState('');
+  const [priority, setPriority] = useState<Priority | ''>('');
+  const [assigneeId, setAssigneeId] = useState('');
+  const [newStatus, setNewStatus] = useState<TaskStatus>('TODO');
+  const deferredSearch = useDeferredValue(search.trim());
+
+  const input = useMemo(
+    () => ({
+      search: deferredSearch || undefined,
+      priority: priority || undefined,
+      assigneeId: assigneeId || undefined,
+      limit: 200,
+    }),
+    [deferredSearch, priority, assigneeId]
+  );
+  const list = trpc.tasks.list.useQuery(input, { placeholderData: (previous) => previous });
+  const { data: members } = trpc.users.list.useQuery();
+  const { data: me } = trpc.users.me.useQuery();
+  const tasks = list.data?.tasks ?? [];
+  const filtered = !!(deferredSearch || priority || assigneeId);
+
+  // The open task lives in the URL, so notifications and search can link straight to it.
+  const taskId = params.get('task');
+  const creating = params.get('new') === '1';
+  const inList = tasks.find((t) => t.id === taskId);
+  const single = trpc.tasks.byId.useQuery({ id: taskId! }, { enabled: !!taskId && !!list.data && !inList });
+  const openTask = inList ?? single.data ?? null;
+
+  const openDialog = (query: string) => router.push(`${pathname}?${query}`, { scroll: false });
+  const closeDialog = () => router.replace(pathname, { scroll: false });
+  const create = (status: TaskStatus) => { setNewStatus(status); openDialog('new=1'); };
+
+  const move = trpc.tasks.updateStatus.useMutation({
+    onMutate: async ({ id, status }) => {
+      await utils.tasks.list.cancel();
+      const previous = utils.tasks.list.getData(input);
+      utils.tasks.list.setData(input, (data) =>
+        data && { ...data, tasks: data.tasks.map((t) => (t.id === id ? { ...t, status } : t)) });
+      return { previous };
+    },
+    onError: (e, _vars, context) => {
+      utils.tasks.list.setData(input, context?.previous);
+      toast.error(`The task was not moved. ${e.message}`);
+    },
+    onSettled: () => {
+      void utils.tasks.invalidate();
+      void utils.analytics.invalidate();
+    },
   });
 
-  const tasks = data?.tasks ?? [];
-
-  const handleTaskClick = (task: Task) => {
-    setSelectedTask(task);
-    setModalOpen(true);
-  };
-
-  const handleCreateTask = () => {
-    setSelectedTask(null);
-    setModalOpen(true);
-  };
+  const total = list.data?.total ?? 0;
 
   return (
-    <motion.div
-      variants={staggerContainer}
-      initial="hidden"
-      animate="visible"
-      className="max-w-full space-y-6"
-    >
-      {/* Header */}
-      <motion.div variants={fadeUp} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-white">Tasks</h1>
-          <p className="text-zinc-400 text-sm mt-1">{data?.total ?? 0} total tasks</p>
-        </div>
-        <div className="flex items-center gap-3">
-          {/* View toggle */}
-          <div className="flex items-center bg-surface rounded-lg border border-border p-1">
-            <button
-              onClick={() => setView('kanban')}
-              className={`p-1.5 rounded-md transition-colors ${view === 'kanban' ? 'bg-primary text-white' : 'text-zinc-400 hover:text-white'}`}
-              aria-label="Kanban view"
-            >
-              <LayoutGrid size={16} />
-            </button>
-            <button
-              onClick={() => setView('list')}
-              className={`p-1.5 rounded-md transition-colors ${view === 'list' ? 'bg-primary text-white' : 'text-zinc-400 hover:text-white'}`}
-              aria-label="List view"
-            >
-              <List size={16} />
-            </button>
-          </div>
+    <>
+      <PageHeader
+        title="Tasks"
+        description={list.data ? `${total} ${total === 1 ? 'task' : 'tasks'}${filtered ? ' match' : ''}` : undefined}
+        actions={
+          <>
+            <Segmented
+              label="View"
+              value={view}
+              onChange={setView}
+              options={[{ value: 'board', label: 'Board' }, { value: 'list', label: 'List' }]}
+            />
+            <Button onClick={() => create('TODO')}><Plus size={18} aria-hidden /> New task</Button>
+          </>
+        }
+      />
 
-          <button
-            onClick={handleCreateTask}
-            className="flex items-center gap-2 shimmer-btn text-white font-semibold px-4 py-2 rounded-lg text-sm hover:shadow-glow-primary transition-all"
-          >
-            <Plus size={16} />
-            New Task
-          </button>
-        </div>
-      </motion.div>
+      <div className="mb-5 flex flex-wrap gap-2">
+        <SearchInput label="Search tasks" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-52 flex-1 sm:max-w-72" />
+        <Select aria-label="Assigned to" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className="w-40">
+          <option value="">Everyone</option>
+          {me && <option value={me.id}>Assigned to me</option>}
+          {members?.filter((m) => m.id !== me?.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </Select>
+        <Select aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value as Priority | '')} className="w-36">
+          <option value="">Any priority</option>
+          {Object.entries(PRIORITY_LABEL).reverse().map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </Select>
+      </div>
 
-      {/* Filters */}
-      <motion.div variants={fadeUp} className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-xs">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search tasks..."
-            className="w-full pl-8 pr-3 py-2 rounded-lg bg-surface border border-border text-white placeholder-zinc-600 focus:outline-none focus:border-primary text-sm transition-colors"
-          />
-        </div>
-
-        <select
-          value={filterPriority}
-          onChange={(e) => setFilterPriority(e.target.value)}
-          className="px-3 py-2 rounded-lg bg-surface border border-border text-zinc-300 focus:outline-none focus:border-primary text-sm appearance-none"
+      {list.isLoading ? (
+        <SkeletonList />
+      ) : list.isError ? (
+        <ErrorState message={list.error.message} onRetry={() => void list.refetch()} />
+      ) : tasks.length === 0 && filtered ? (
+        <EmptyState
+          title="No tasks match"
+          action={<Button variant="secondary" onClick={() => { setSearch(''); setPriority(''); setAssigneeId(''); }}>Clear filters</Button>}
         >
-          <option value="">All Priorities</option>
-          <option value="URGENT">Urgent</option>
-          <option value="HIGH">High</option>
-          <option value="MEDIUM">Medium</option>
-          <option value="LOW">Low</option>
-        </select>
-
-        <select
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-          className="px-3 py-2 rounded-lg bg-surface border border-border text-zinc-300 focus:outline-none focus:border-primary text-sm appearance-none"
-        >
-          <option value="">All Statuses</option>
-          <option value="TODO">To Do</option>
-          <option value="IN_PROGRESS">In Progress</option>
-          <option value="IN_REVIEW">In Review</option>
-          <option value="DONE">Done</option>
-        </select>
-      </motion.div>
-
-      {/* Content */}
-      {isLoading ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
-        </div>
-      ) : view === 'kanban' ? (
-        <motion.div variants={fadeUp}>
-          <KanbanBoard tasks={tasks} onTaskClick={handleTaskClick} />
-        </motion.div>
+          Try a shorter search or fewer filters.
+        </EmptyState>
+      ) : view === 'board' ? (
+        <Board
+          tasks={tasks}
+          onOpen={(task) => openDialog(`task=${task.id}`)}
+          onMove={(task, status) => move.mutate({ id: task.id, status })}
+          onAdd={create}
+        />
+      ) : tasks.length === 0 ? (
+        <EmptyState title="No tasks yet" action={<Button onClick={() => create('TODO')}>New task</Button>}>
+          Add the first thing your team needs to get done.
+        </EmptyState>
       ) : (
-        <motion.div variants={fadeUp} className="glass-card rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="text-left px-4 py-3 text-xs font-medium text-zinc-400 uppercase tracking-wider">Title</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-zinc-400 uppercase tracking-wider hidden sm:table-cell">Assignee</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-zinc-400 uppercase tracking-wider">Priority</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-zinc-400 uppercase tracking-wider hidden md:table-cell">Due Date</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-zinc-400 uppercase tracking-wider">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {tasks.map((task) => (
-                  <tr
-                    key={task.id}
-                    className="hover:bg-[#112540] transition-colors cursor-pointer"
-                    onClick={() => handleTaskClick(task)}
-                  >
-                    <td className="px-4 py-3">
-                      <div>
-                        <p className="text-sm text-white font-medium">{task.title}</p>
-                        {task.tags.length > 0 && (
-                          <div className="flex gap-1 mt-1">
-                            {task.tags.slice(0, 2).map((tag) => (
-                              <span key={tag} className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary/80">
-                                {tag}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">
-                      {task.assignee ? (
-                        <div className="flex items-center gap-2">
-                          <img
-                            src={task.assignee.avatar ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(task.assignee.name)}&background=178582&color=fff&size=24`}
-                            alt={task.assignee.name}
-                            className="w-6 h-6 rounded-full"
-                          />
-                          <span className="text-sm text-zinc-300">{task.assignee.name}</span>
-                        </div>
-                      ) : (
-                        <span className="text-zinc-600 text-sm">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`text-xs px-2 py-0.5 rounded-full border ${getPriorityColor(task.priority)}`}>
-                        {task.priority}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell">
-                      <span className="text-sm text-zinc-400">
-                        {task.dueDate ? formatDate(task.dueDate) : '—'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`text-xs px-2 py-0.5 rounded-full border ${getStatusColor(task.status)}`}>
-                        {task.status.replace('_', ' ')}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {tasks.length === 0 && (
-              <div className="text-center py-12 text-zinc-600">
-                No tasks found. Create your first task!
-              </div>
-            )}
-          </div>
-        </motion.div>
+        <TaskTable tasks={tasks} onOpen={(task) => openDialog(`task=${task.id}`)} />
       )}
 
-      <TaskModal
-        open={modalOpen}
-        onClose={() => { setModalOpen(false); setSelectedTask(null); }}
-        task={selectedTask}
-      />
-    </motion.div>
+      {total > tasks.length && tasks.length > 0 && (
+        <p className="mt-4 text-ink-soft">Showing the first {tasks.length} of {total}. Search or filter to find the rest.</p>
+      )}
+
+      <TaskDialog open={creating || !!openTask} task={creating ? null : openTask} initialStatus={newStatus} onClose={closeDialog} />
+      {taskId && single.isError && (
+        <p role="alert" className="mt-4 text-red">That task no longer exists.</p>
+      )}
+    </>
+  );
+}
+
+function TaskTable({ tasks, onOpen }: { tasks: Task[]; onOpen: (task: Task) => void }) {
+  return (
+    <Panel className="overflow-x-auto">
+      <table className="w-full text-left">
+        <thead className="border-b border-line text-sm text-ink-soft">
+          <tr>
+            <th className="px-4 py-2.5 font-normal">Task</th>
+            <th className="hidden px-4 py-2.5 font-normal sm:table-cell">Assigned to</th>
+            <th className="hidden px-4 py-2.5 font-normal md:table-cell">Priority</th>
+            <th className="hidden px-4 py-2.5 font-normal sm:table-cell">Due</th>
+            <th className="px-4 py-2.5 font-normal">Status</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {tasks.map((task) => (
+            <tr key={task.id} className="hover:bg-page">
+              <td className="px-4 py-3">
+                <button type="button" onClick={() => onOpen(task)} className="text-left font-semibold break-words hover:underline">
+                  {task.title}
+                </button>
+              </td>
+              <td className="hidden px-4 py-3 sm:table-cell">
+                {task.assignee ? (
+                  <span className="flex items-center gap-2">
+                    <Avatar name={task.assignee.name} src={task.assignee.avatar} />
+                    {task.assignee.name}
+                  </span>
+                ) : <span className="text-ink-soft">Nobody</span>}
+              </td>
+              <td className="hidden px-4 py-3 md:table-cell"><PriorityBadge priority={task.priority} /></td>
+              <td className="hidden px-4 py-3 whitespace-nowrap sm:table-cell">
+                {task.dueDate ? formatDay(task.dueDate) : <span className="text-ink-soft">None</span>}
+              </td>
+              <td className="px-4 py-3"><StatusBadge status={task.status} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Panel>
   );
 }

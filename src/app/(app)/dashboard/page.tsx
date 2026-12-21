@@ -1,266 +1,154 @@
 'use client';
 
-import { motion } from 'framer-motion';
-import { CheckSquare, Calendar, Users, Plus, TrendingUp } from 'lucide-react';
-import { trpc } from '@/lib/trpc/client';
-import { fadeUp, staggerContainer } from '@/lib/animations';
-import { formatDate, getPriorityColor, getLeaveStatusColor } from '@/lib/utils';
-import CountUp from 'react-countup';
-import {
-  PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend
-} from 'recharts';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { DashboardHero } from '@/components/dashboard/DashboardHero';
-import { FeedbackWidget } from '@/components/dashboard/FeedbackWidget';
-import { PageTransition } from '@/components/ui/PageTransition';
-
-const COLORS = ['#178582', '#3B82F6', '#D4B896', '#BFA181'];
-
-function KPICard({
-  title,
-  value,
-  icon: Icon,
-  color,
-  href,
-}: {
-  title: string;
-  value: number;
-  icon: React.ElementType;
-  color: string;
-  href: string;
-}) {
-  return (
-    <motion.div variants={fadeUp}>
-      <Link href={href}>
-        <div className="glass-card rounded-xl p-5 hover:shadow-card-hover transition-all duration-300 group cursor-pointer">
-          <div className="flex items-center justify-between mb-4">
-            <div className={`w-10 h-10 rounded-lg ${color} flex items-center justify-center`}>
-              <Icon size={18} className="text-white" />
-            </div>
-            <TrendingUp size={14} className="text-zinc-600 group-hover:text-secondary transition-colors" />
-          </div>
-          <div className="font-display text-3xl font-bold text-white mb-1">
-            <CountUp end={value} duration={1.5} />
-          </div>
-          <p className="text-zinc-400 text-sm">{title}</p>
-        </div>
-      </Link>
-    </motion.div>
-  );
-}
+import { ChevronLeft, ChevronRight, Pin, Plus } from 'lucide-react';
+import { LeaveDecision } from '@/components/leave/LeaveDecision';
+import { Avatar } from '@/components/ui/Avatar';
+import { PriorityBadge } from '@/components/ui/Badge';
+import { Button, IconButton } from '@/components/ui/Button';
+import { EmptyState, ErrorState, PageHeader, Skeleton, SkeletonList } from '@/components/ui/Page';
+import { WeekStrip } from '@/components/week/WeekStrip';
+import { trpc } from '@/lib/trpc/client';
+import {
+  addDays, cn, describeDue, formatDayRange, formatRelativeTime, isManagerRole,
+  LEAVE_TYPE_LABEL, startOfWeek, todayAsDay,
+} from '@/lib/utils';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
 export default function DashboardPage() {
-  const { data: meData } = trpc.users.me.useQuery();
-  const { data: tasksData } = trpc.tasks.list.useQuery({ limit: 5 });
-  const { data: leavesData } = trpc.leaves.list.useQuery({ status: 'PENDING' });
-  const { data: announcementsData } = trpc.announcements.list.useQuery({ pinned: true, limit: 2 });
-  const { data: analyticsData } = trpc.analytics.overview.useQuery();
-  trpc.users.list.useQuery();
-  const { data: tasksByPriority } = trpc.analytics.tasksByPriority.useQuery();
+  const { workspaceSlug, workspaceRole } = useWorkspaceStore();
+  const base = `/w/${workspaceSlug}`;
+  const isManager = isManagerRole(workspaceRole);
 
-  const pieData = tasksByPriority?.map((item) => ({
-    name: item.priority,
-    value: item.count,
-  })) ?? [];
+  const today = useMemo(() => todayAsDay(), []);
+  const [offset, setOffset] = useState(0);
+  const weekStart = useMemo(() => addDays(startOfWeek(today), offset * 7), [today, offset]);
+  const range = useMemo(() => ({ from: weekStart, to: addDays(weekStart, 6) }), [weekStart]);
+
+  const due = trpc.tasks.due.useQuery(range);
+  const away = trpc.leaves.calendar.useQuery(range);
+  const mine = trpc.tasks.mine.useQuery();
+  const approvals = trpc.leaves.list.useQuery({ all: true, status: 'PENDING' }, { enabled: isManager });
+  const announcements = trpc.announcements.list.useQuery({ limit: 4 });
+
+  const weekLoading = due.isLoading || away.isLoading;
+  const weekFailed = due.isError || away.isError;
+  const needsLoading = mine.isLoading || (isManager && approvals.isLoading);
+  const pending = approvals.data ?? [];
+  const tasks = mine.data ?? [];
+
+  const title = offset === 0 ? 'This week' : offset === 1 ? 'Next week' : offset === -1 ? 'Last week' : 'Week';
 
   return (
-    <PageTransition>
-      <motion.div
-        variants={staggerContainer}
-        initial="hidden"
-        animate="visible"
-        className="max-w-7xl mx-auto space-y-6"
-      >
-        {/* Hero — staggered greeting + motivational quote */}
-        <DashboardHero name={meData?.name} />
+    <>
+      <PageHeader
+        title={title}
+        description={formatDayRange(weekStart, range.to)}
+        actions={
+          <>
+            {offset !== 0 && <Button variant="quiet" onClick={() => setOffset(0)}>Back to this week</Button>}
+            <IconButton label="Previous week" variant="secondary" onClick={() => setOffset((o) => o - 1)}><ChevronLeft size={18} /></IconButton>
+            <IconButton label="Next week" variant="secondary" onClick={() => setOffset((o) => o + 1)}><ChevronRight size={18} /></IconButton>
+            <Button asChild><Link href={`${base}/tasks?new=1`}><Plus size={18} aria-hidden /> New task</Link></Button>
+          </>
+        }
+      />
 
-      {/* KPI Cards */}
-      <motion.div
-        variants={staggerContainer}
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
-      >
-        <KPICard
-          title="Open Tasks"
-          value={analyticsData?.totalTasks ?? 0}
-          icon={CheckSquare}
-          color="bg-primary"
-          href="/tasks"
+      {weekFailed ? (
+        <ErrorState onRetry={() => { void due.refetch(); void away.refetch(); }} />
+      ) : weekLoading ? (
+        <Skeleton className="h-60" />
+      ) : (
+        <WeekStrip
+          weekStart={weekStart}
+          today={today}
+          moreHref={`${base}/tasks`}
+          tasks={(due.data ?? []).map((t) => ({
+            id: t.id,
+            title: t.title,
+            dueDate: t.dueDate!,
+            urgent: t.priority === 'URGENT',
+            href: `${base}/tasks?task=${t.id}`,
+          }))}
+          absences={(away.data ?? []).map((l) => ({
+            id: l.id, name: l.user.name, startDate: l.startDate, endDate: l.endDate,
+          }))}
         />
-        <KPICard
-          title="Pending Leaves"
-          value={analyticsData?.pendingLeaves ?? 0}
-          icon={Calendar}
-          color="bg-amber-500"
-          href="/leaves"
-        />
-        <KPICard
-          title="Team Members"
-          value={analyticsData?.activeMembersCount ?? 0}
-          icon={Users}
-          color="bg-secondary"
-          href="/team"
-        />
-        <KPICard
-          title="Completion Rate"
-          value={analyticsData?.completionRate ?? 0}
-          icon={TrendingUp}
-          color="bg-violet-500"
-          href="/analytics"
-        />
-      </motion.div>
+      )}
 
-      <div className="grid lg:grid-cols-3 gap-6">
-        {/* Task completion chart */}
-        <motion.div variants={fadeUp} className="glass-card rounded-xl p-5">
-          <h2 className="font-display font-semibold text-white mb-4">Tasks by Priority</h2>
-          {pieData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={200}>
-              <PieChart>
-                <Pie
-                  data={pieData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={50}
-                  outerRadius={80}
-                  paddingAngle={3}
-                  dataKey="value"
-                  animationBegin={0}
-                  animationDuration={800}
-                >
-                  {pieData.map((_, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    background: '#0D1F35',
-                    border: '1px solid rgba(255,255,255,0.08)',
-                    borderRadius: '8px',
-                    color: '#FAFAFA',
-                  }}
-                />
-                <Legend
-                  formatter={(value) => <span className="text-zinc-400 text-xs">{value}</span>}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <section aria-labelledby="needs-you">
+          <h2 id="needs-you" className="mb-2 text-xl">Needs you</h2>
+          {needsLoading ? (
+            <SkeletonList rows={3} />
+          ) : mine.isError || approvals.isError ? (
+            <ErrorState onRetry={() => { void mine.refetch(); if (isManager) void approvals.refetch(); }} />
+          ) : pending.length + tasks.length === 0 ? (
+            <EmptyState title="Nothing is waiting on you">
+              Tasks assigned to you{isManager ? ' and leave requests to review' : ''} will appear here.
+            </EmptyState>
           ) : (
-            <div className="h-48 flex items-center justify-center text-zinc-600 text-sm">
-              No task data yet
-            </div>
+            <ul className="divide-y divide-line border-y border-line">
+              {pending.map((leave) => (
+                <li key={leave.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                  <Avatar name={leave.user.name} src={leave.user.avatar} />
+                  <p className="min-w-40 flex-1">
+                    <span className="font-semibold">{leave.user.name}</span> asked for {LEAVE_TYPE_LABEL[leave.type].toLowerCase()} leave
+                    <span className="block text-[0.9375rem] text-ink-soft">{formatDayRange(leave.startDate, leave.endDate)}</span>
+                  </p>
+                  <LeaveDecision id={leave.id} name={leave.user.name} />
+                </li>
+              ))}
+              {tasks.map((task) => {
+                const dueText = task.dueDate ? describeDue(task.dueDate, today) : null;
+                return (
+                  <li key={task.id}>
+                    <Link href={`${base}/tasks?task=${task.id}`} className="flex items-center gap-3 py-3 hover:underline">
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold break-words">{task.title}</span>
+                        <span className={cn('block text-[0.9375rem]', dueText?.overdue ? 'text-red' : 'text-ink-soft')}>
+                          {dueText?.label ?? 'No due date'}
+                        </span>
+                      </span>
+                      <PriorityBadge priority={task.priority} />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </motion.div>
+        </section>
 
-        {/* Recent tasks */}
-        <motion.div variants={fadeUp} className="glass-card rounded-xl p-5 lg:col-span-2">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display font-semibold text-white">Recent Tasks</h2>
-            <Link href="/tasks" className="text-xs text-primary hover:text-primary/80 transition-colors">
-              View all →
-            </Link>
+        <section aria-labelledby="announcements">
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <h2 id="announcements" className="text-xl">Announcements</h2>
+            <Link href={`${base}/announcements`} className="text-[0.9375rem] text-teal underline">See all</Link>
           </div>
-          <div className="space-y-2">
-            {tasksData?.tasks.slice(0, 5).map((task) => (
-              <div
-                key={task.id}
-                className="flex items-center gap-3 p-3 rounded-lg bg-[#112540] hover:bg-[#152B4A] transition-colors"
-              >
-                <div className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                  task.status === 'DONE' ? 'bg-secondary' :
-                  task.status === 'IN_PROGRESS' ? 'bg-primary' :
-                  task.status === 'IN_REVIEW' ? 'bg-amber-500' : 'bg-zinc-500'
-                }`} />
-                <span className="text-sm text-zinc-300 flex-1 truncate">{task.title}</span>
-                <span className={`text-xs px-2 py-0.5 rounded-full border ${getPriorityColor(task.priority)}`}>
-                  {task.priority}
-                </span>
-                {task.dueDate && (
-                  <span className="text-xs text-zinc-500 hidden sm:block">
-                    {formatDate(task.dueDate)}
-                  </span>
-                )}
-              </div>
-            ))}
-            {(!tasksData?.tasks || tasksData.tasks.length === 0) && (
-              <p className="text-zinc-600 text-sm text-center py-4">No tasks yet</p>
-            )}
-          </div>
-        </motion.div>
+          {announcements.isLoading ? (
+            <SkeletonList rows={2} />
+          ) : announcements.isError ? (
+            <ErrorState onRetry={() => void announcements.refetch()} />
+          ) : announcements.data!.length === 0 ? (
+            <p className="border-t border-line pt-3 text-ink-soft">No announcements yet.</p>
+          ) : (
+            <ul className="divide-y divide-line border-t border-line">
+              {announcements.data!.map((item) => (
+                <li key={item.id} className="py-3">
+                  <p className="flex items-start gap-1.5 font-semibold">
+                    {item.pinned && <Pin size={15} aria-label="Pinned" className="mt-1 shrink-0 text-teal" />}
+                    <span className="min-w-0 break-words">{item.title}</span>
+                  </p>
+                  <p className="line-clamp-2 text-[0.9375rem] break-words">{item.body}</p>
+                  <p className="mt-0.5 text-sm text-ink-soft">
+                    {item.author ? `${item.author.name}, ` : ''}{formatRelativeTime(item.createdAt)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
-
-      <div className="grid lg:grid-cols-2 gap-6">
-        {/* Pinned announcements */}
-        <motion.div variants={fadeUp} className="glass-card rounded-xl p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display font-semibold text-white">Pinned Announcements</h2>
-            <Link href="/announcements" className="text-xs text-primary hover:text-primary/80 transition-colors">
-              View all →
-            </Link>
-          </div>
-          <div className="space-y-3">
-            {announcementsData?.map((ann) => (
-              <div key={ann.id} className="p-3 rounded-lg bg-[#112540] border-l-2 border-primary">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-sm font-medium text-white">{ann.title}</span>
-                  <span className={`text-xs px-1.5 py-0.5 rounded border ${getPriorityColor(ann.priority)}`}>
-                    {ann.priority}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-400 line-clamp-2">{ann.body}</p>
-              </div>
-            ))}
-            {(!announcementsData || announcementsData.length === 0) && (
-              <p className="text-zinc-600 text-sm text-center py-4">No pinned announcements</p>
-            )}
-          </div>
-        </motion.div>
-
-        {/* Pending leaves */}
-        <motion.div variants={fadeUp} className="glass-card rounded-xl p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display font-semibold text-white">Pending Leaves</h2>
-            <Link href="/leaves" className="text-xs text-primary hover:text-primary/80 transition-colors">
-              View all →
-            </Link>
-          </div>
-          <div className="space-y-2">
-            {leavesData?.slice(0, 4).map((leave) => (
-              <div key={leave.id} className="flex items-center gap-3 p-3 rounded-lg bg-[#112540]">
-                <img
-                  src={leave.user?.avatar ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(leave.user?.name ?? 'U')}&background=178582&color=fff&size=32`}
-                  alt={leave.user?.name}
-                  className="w-7 h-7 rounded-full flex-shrink-0"
-                />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-white truncate">{leave.user?.name}</p>
-                  <p className="text-xs text-zinc-500">{leave.type} · {formatDate(leave.startDate)}</p>
-                </div>
-                <span className={`text-xs px-2 py-0.5 rounded-full border ${getLeaveStatusColor(leave.status)}`}>
-                  {leave.status}
-                </span>
-              </div>
-            ))}
-            {(!leavesData || leavesData.length === 0) && (
-              <p className="text-zinc-600 text-sm text-center py-4">No pending leaves</p>
-            )}
-          </div>
-        </motion.div>
-      </div>
-
-      {/* Quick add task FAB */}
-      <Link
-        href="/tasks"
-        className="fixed bottom-6 right-6 w-12 h-12 rounded-full shimmer-btn flex items-center justify-center shadow-glow-primary hover:scale-110 transition-transform z-20"
-        aria-label="Add task"
-      >
-        <Plus size={20} className="text-white" />
-      </Link>
-
-      {/* Feedback widget — authenticated users submit feedback */}
-      <motion.div variants={fadeUp} className="max-w-lg">
-        <FeedbackWidget />
-      </motion.div>
-    </motion.div>
-    </PageTransition>
+    </>
   );
 }

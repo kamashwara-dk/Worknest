@@ -1,116 +1,79 @@
 'use client';
 
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { ArrowLeft, MessageCircle } from 'lucide-react';
-import { DMList } from '@/components/chat/DMList';
-import { MessageList } from '@/components/chat/MessageList';
-import { MessageInput } from '@/components/chat/MessageInput';
-import { useChatStore } from '@/store/useChatStore';
-import { useWorkspaceStore } from '@/store/useWorkspaceStore';
-import { usePresence } from '@/hooks/usePresence';
+import { useEffect } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
+import { Thread } from '@/components/chat/Thread';
+import { ThreadList, type ThreadRef } from '@/components/chat/ThreadList';
+import { SkeletonList } from '@/components/ui/Page';
 import { trpc } from '@/lib/trpc/client';
-import { fadeUp } from '@/lib/animations';
+import { cn } from '@/lib/utils';
+import { useChatStore } from '@/store/useChatStore';
 
+/** The open thread is in the URL: ?channel=id, ?dm=id, or ?with=userId to start one. */
 export default function ChatPage() {
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
-  const [showSidebar, setShowSidebar] = useState(true);
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const utils = trpc.useUtils();
+  const setActiveThread = useChatStore((s) => s.setActiveThread);
 
-  const { setActiveConversation } = useChatStore();
-  const { workspaceId } = useWorkspaceStore();
-  const { data: meData } = trpc.users.me.useQuery();
-  const { data: conversations } = trpc.chat.dm.conversations.useQuery();
+  const channels = trpc.chat.channels.list.useQuery();
+  const conversations = trpc.chat.dm.conversations.useQuery();
 
-  // Track presence for the whole workspace
-  usePresence(workspaceId, meData?.id ?? null);
+  const channelId = params.get('channel');
+  const dmId = params.get('dm');
+  const withUser = params.get('with');
+  const chosen: ThreadRef | null =
+    channelId ? { kind: 'channel', id: channelId } : dmId ? { kind: 'dm', id: dmId } : null;
+  // Wide screens have room for a thread beside the list, so open the first channel.
+  const fallback = channels.data?.[0];
+  const thread = chosen ?? (fallback && !withUser ? { kind: 'channel' as const, id: fallback.id } : null);
 
-  const activeConv = conversations?.find((c) => c.id === activeConversationId) ?? null;
+  const open = (next: ThreadRef) => router.push(`${pathname}?${next.kind}=${next.id}`, { scroll: false });
 
-  const handleConversationSelect = (conversationId: string) => {
-    setActiveConversationId(conversationId);
-    setActiveConversation(conversationId);
-    setShowSidebar(false);
-  };
+  const { mutate: start } = trpc.chat.dm.getOrCreate.useMutation({
+    onSuccess: (conversation) => {
+      void utils.chat.dm.conversations.invalidate();
+      router.replace(`${pathname}?dm=${conversation.id}`, { scroll: false });
+    },
+    onError: (e) => { toast.error(e.message); router.replace(pathname); },
+  });
+  useEffect(() => {
+    if (withUser) start({ otherUserId: withUser });
+  }, [withUser, start]);
 
-  const handleBack = () => {
-    setShowSidebar(true);
-    setActiveConversationId(null);
-  };
+  const threadId = thread?.id ?? null;
+  const isChosen = !!chosen;
+  useEffect(() => {
+    // On a phone an unchosen thread is hidden, so its messages have not been read.
+    const visible = isChosen || window.matchMedia('(min-width: 1024px)').matches;
+    setActiveThread(visible ? threadId : null);
+    return () => setActiveThread(null);
+  }, [threadId, isChosen, setActiveThread]);
+
+  const channel = thread?.kind === 'channel' ? channels.data?.find((c) => c.id === thread.id) : undefined;
+  const conversation = thread?.kind === 'dm' ? conversations.data?.find((c) => c.id === thread.id) : undefined;
+  const title = channel ? `#${channel.name}` : conversation?.other.name ?? 'Conversation';
 
   return (
-    <motion.div
-      variants={fadeUp} initial="hidden" animate="visible"
-      className="h-[calc(100vh-7rem)] flex rounded-xl overflow-hidden glass-card border border-border"
-    >
-      {/* ── DM sidebar ── */}
-      <div className={`w-full md:w-64 border-r border-border flex-shrink-0 flex flex-col overflow-hidden ${
-        !showSidebar ? 'hidden md:flex' : 'flex'
-      }`}>
-        {meData && (
-          <DMList
-            activeConversationId={activeConversationId}
-            onConversationSelect={handleConversationSelect}
-            currentUserId={meData.id}
+    <div className="-mx-4 flex h-[calc(100dvh-11rem)] overflow-hidden border-y border-line bg-surface sm:mx-0 sm:rounded-lg sm:border lg:h-[calc(100dvh-8.5rem)]">
+      <div className={cn('w-full shrink-0 border-line lg:block lg:w-72 lg:border-r', isChosen && 'hidden')}>
+        <ThreadList active={thread} onSelect={open} />
+      </div>
+      <div className={cn('min-w-0 flex-1 lg:block', !isChosen && 'hidden')}>
+        {thread ? (
+          <Thread
+            key={thread.id}
+            thread={thread}
+            title={title}
+            description={channel?.description}
+            onBack={() => router.push(pathname, { scroll: false })}
           />
-        )}
-      </div>
-
-      {/* ── Message area ── */}
-      <div className={`flex-1 flex flex-col min-w-0 ${showSidebar ? 'hidden md:flex' : 'flex'}`}>
-        {activeConversationId && activeConv && meData ? (
-          <>
-            {/* Header */}
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-surface flex-shrink-0">
-              <button
-                className="md:hidden text-zinc-400 hover:text-white transition-colors"
-                onClick={handleBack}
-                aria-label="Back to conversations"
-              >
-                <ArrowLeft size={18} />
-              </button>
-              <div className="relative flex-shrink-0">
-                <img
-                  src={activeConv.other.avatar ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(activeConv.other.name)}&background=178582&color=fff&size=32`}
-                  alt={activeConv.other.name}
-                  className="w-8 h-8 rounded-full"
-                />
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-display font-semibold text-white text-sm truncate">
-                  {activeConv.other.name}
-                </h2>
-                <p className="text-xs text-zinc-500">Direct message</p>
-              </div>
-            </div>
-
-            {/* Messages */}
-            <MessageList
-              conversationId={activeConversationId}
-              currentUserId={meData.id}
-            />
-
-            {/* Input */}
-            <MessageInput
-              conversationId={activeConversationId}
-              currentUserId={meData.id}
-              currentUserName={meData.name}
-              currentUserAvatar={meData.avatar}
-            />
-          </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-            <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mb-4">
-              <MessageCircle size={28} className="text-primary" />
-            </div>
-            <h3 className="font-display text-lg font-semibold text-white mb-2">
-              Your messages
-            </h3>
-            <p className="text-zinc-500 text-sm max-w-xs">
-              Select a conversation or start a new direct message with a team member
-            </p>
-          </div>
+          <div className="p-4"><SkeletonList rows={3} /></div>
         )}
       </div>
-    </motion.div>
+    </div>
   );
 }

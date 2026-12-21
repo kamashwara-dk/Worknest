@@ -1,167 +1,98 @@
-'use client';
+import Image from 'next/image';
+import Link from 'next/link';
+import { BoardDemo, EntryActions, WeekDemo } from '@/components/landing/Demos';
+import { Wordmark } from '@/components/ui/Wordmark';
 
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Navbar } from '@/components/landing/Navbar';
-import { HeroSection } from '@/components/landing/HeroSection';
-import { FeaturesSection } from '@/components/landing/FeaturesSection';
-import { CTASection } from '@/components/landing/CTASection';
-import { DeveloperFooter } from '@/components/landing/DeveloperFooter';
+const ALSO = [
+  ['Leave', 'Ask for days off and get an answer. The team sees names and dates; only managers see the reason.'],
+  ['Chat', 'Channels for the team and direct messages for two, next to the work they are about.'],
+  ['Documents', 'Write notes and guides that save as you type. They stay private until you share them.'],
+  ['Announcements', 'Post something once and everyone in the workspace is notified.'],
+  ['Analytics', 'What was created, what got finished and when. Download the numbers as a CSV file.'],
+  ['My notes', 'A place for your own notes that follows you between workspaces. Nobody else can open them.'],
+];
+
+const STEPS = [
+  ['Name your workspace', 'Use your team or company name.'],
+  ['Share the join code', 'Read it out, paste a link or send an email invitation.'],
+  ['Add this week’s work', 'Give each task a person and a day. The week fills itself in.'],
+];
 
 export default function LandingPage() {
-  const [scrollProgress, setScrollProgress] = useState(0);
-
-  // Detect OAuth redirect — show spinner and bounce to /auth/callback
-  const [redirecting] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return new URLSearchParams(window.location.search).has('code');
-    }
-    return false;
-  });
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
-    if (code) {
-      const next = params.get('next') ?? '/dashboard';
-      window.location.replace(
-        `/auth/callback?code=${encodeURIComponent(code)}&next=${encodeURIComponent(next)}`
-      );
-    }
-  }, []);
-
-  // Scroll progress bar — passive listener, no scroll side-effects
-  useEffect(() => {
-    if (redirecting) return;
-    const handleScroll = () => {
-      const totalHeight = document.documentElement.scrollHeight - window.innerHeight;
-      setScrollProgress(totalHeight > 0 ? (window.scrollY / totalHeight) * 100 : 0);
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [redirecting]);
-
-  // ── FIX: reset scroll position to top on every mount ──────────────────────
-  // Prevents browser scroll-restoration from jumping to a previous position,
-  // and cancels any hash-driven scroll that may have been queued.
-  useEffect(() => {
-    if (redirecting) return;
-    // Use requestAnimationFrame so it runs after the browser's own scroll-restore
-    const id = requestAnimationFrame(() => {
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    });
-    return () => cancelAnimationFrame(id);
-  }, [redirecting]);
-
-  if (redirecting) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
-          <p className="text-zinc-400 text-sm">Signing you in...</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <main className="bg-background">
-      {/* Scroll progress bar */}
-      <div
-        id="scroll-progress"
-        style={{ width: `${scrollProgress}%` }}
-        aria-hidden="true"
-      />
+    <>
+      <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-8">
+        <Wordmark />
+        <EntryActions compact />
+      </header>
 
-      <Navbar />
-      <HeroSection />
-
-      {/*
-        FIX: Do NOT wrap FeaturesSection in another <div id="features">.
-        FeaturesSection already has id="features" on its own <section>.
-        A duplicate id causes the browser to scroll to it on load when
-        the Navbar renders the href="#features" link.
-      */}
-      <FeaturesSection />
-
-      {/* Analytics preview */}
-      <section className="relative py-24 bg-background overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid lg:grid-cols-2 gap-12 items-center">
-            <motion.div
-              initial={{ opacity: 0, x: -40 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-secondary/10 border border-secondary/20 text-secondary text-sm font-medium mb-6">
-                Analytics
-              </div>
-              <h2 className="font-display text-4xl font-bold text-white mb-4">
-                Real-time insights for smarter decisions
-              </h2>
-              <p className="text-zinc-400 text-lg mb-8 leading-relaxed">
-                Track task completion rates, team activity patterns, leave distributions, and
-                productivity trends — all in one beautiful dashboard.
-              </p>
-              <ul className="space-y-3">
-                {[
-                  'Task completion trend charts',
-                  'Team activity heatmaps',
-                  'Leave distribution analytics',
-                  'Export to CSV in one click',
-                ].map((item) => (
-                  <li key={item} className="flex items-center gap-3 text-zinc-300">
-                    <div className="w-5 h-5 rounded-full bg-secondary/20 flex items-center justify-center flex-shrink-0">
-                      <span className="text-secondary text-xs">✓</span>
-                    </div>
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, x: 40 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <div className="glass-card rounded-2xl p-6 blur-[1px] hover:blur-0 transition-all duration-500">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display font-semibold text-white">Task Completion</h3>
-                    <span className="text-secondary text-sm font-medium">+24% this month</span>
-                  </div>
-                  <div className="h-32 flex items-end gap-1">
-                    {[30, 45, 35, 60, 50, 75, 65, 80, 70, 90, 85, 95].map((h, i) => (
-                      <div key={i} className="flex-1 flex flex-col gap-0.5">
-                        <div className="rounded-sm" style={{ height: `${h * 0.6}%`, background: 'rgba(23,133,130,0.3)' }} />
-                        <div className="rounded-sm" style={{ height: `${h * 0.4}%`, background: '#178582' }} />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    {[
-                      { label: 'Total Tasks', value: '248', color: 'text-primary' },
-                      { label: 'Completed', value: '186', color: 'text-secondary' },
-                      { label: 'Rate', value: '75%', color: 'text-accent' },
-                    ].map((stat) => (
-                      <div key={stat.label} className="bg-[#112540] rounded-lg p-3 text-center">
-                        <div className={`font-display font-bold text-xl ${stat.color}`}>{stat.value}</div>
-                        <div className="text-zinc-500 text-xs mt-1">{stat.label}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          </div>
+      <main>
+        <div className="mx-auto max-w-6xl px-4 sm:px-8">
+          <section className="pt-10 pb-16 sm:pt-16">
+            <h1 className="max-w-[14ch] text-[clamp(2.75rem,7vw,5rem)] leading-[0.98] tracking-[-0.035em]">
+              See the whole week before it starts.
+            </h1>
+            <p className="mt-6 mb-10 max-w-[52ch] text-xl text-ink-soft">
+              WorkNest puts your team’s tasks and time off on one page, so nobody plans a launch for the day half the team is away.
+            </p>
+            <WeekDemo />
+          </section>
         </div>
-      </section>
 
-      <CTASection />
-      <DeveloperFooter />
-    </main>
+        <section className="border-y border-line bg-surface">
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-8">
+            <h2 className="text-3xl">Every task has a person and a place</h2>
+            <p className="mt-2 mb-8 max-w-[60ch] text-lg text-ink-soft">
+              Drag a card to move it, or use its menu from the keyboard. This board is the real one, with a sample team in it.
+            </p>
+            <BoardDemo />
+          </div>
+        </section>
+
+        <div className="mx-auto max-w-6xl px-4 sm:px-8">
+          <section className="grid gap-x-16 gap-y-8 py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <h2 className="text-3xl">The rest of the week is here too</h2>
+            <dl className="grid gap-x-10 gap-y-7 sm:grid-cols-2">
+              {ALSO.map(([name, text]) => (
+                <div key={name}>
+                  <dt className="font-display text-lg font-bold">{name}</dt>
+                  <dd className="mt-1">{text}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <section className="border-t border-line py-16">
+            <h2 className="text-3xl">Set it up in three steps</h2>
+            <ol className="mt-8 mb-10 grid gap-8 sm:grid-cols-3">
+              {STEPS.map(([title, text], i) => (
+                <li key={title} className="border-t-[3px] border-teal pt-4">
+                  <h3 className="text-lg">{i + 1}. {title}</h3>
+                  <p className="mt-1">{text}</p>
+                </li>
+              ))}
+            </ol>
+            <EntryActions />
+          </section>
+        </div>
+      </main>
+
+      <footer className="border-t border-line bg-surface">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-5 px-4 py-10 sm:px-8">
+          <Image src="/profile.png" alt="" width={64} height={64} className="size-16 rounded-lg object-cover" />
+          <div className="min-w-60 flex-1">
+            <p className="font-display text-lg font-bold">Built by Kamashwara D K</p>
+            <p className="max-w-[56ch] text-ink-soft">
+              Full-stack developer. If you find WorkNest useful, have feedback or want to work together, get in touch.
+            </p>
+          </div>
+          <ul className="flex flex-wrap gap-5">
+            <li><a href="https://github.com/kamashwara-dk" target="_blank" rel="noopener noreferrer" className="text-teal underline">GitHub</a></li>
+            <li><a href="https://linkedin.com/in/kamashwara-dk" target="_blank" rel="noopener noreferrer" className="text-teal underline">LinkedIn</a></li>
+            <li><Link href="/login" className="text-teal underline">Sign in</Link></li>
+          </ul>
+        </div>
+      </footer>
+    </>
   );
 }
