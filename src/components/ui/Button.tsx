@@ -8,7 +8,7 @@ export const buttonClass = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-teal text-on-teal hover:bg-teal-hover',
+        primary: 'bg-teal text-on-teal shadow-card hover:bg-teal-hover',
         secondary: 'border border-line-strong bg-surface text-ink hover:bg-sunken',
         quiet: 'text-ink-soft hover:bg-sunken hover:text-ink',
         danger: 'bg-red text-on-red hover:opacity-90',

@@ -24,9 +24,17 @@ export function PriorityBadge({ priority }: { priority: Priority }) {
   return <Badge tone={tone}>{PRIORITY_LABEL[priority]}</Badge>;
 }
 
+export const STATUS_DOT: Record<TaskStatus, string> = {
+  TODO: 'bg-todo', IN_PROGRESS: 'bg-doing', IN_REVIEW: 'bg-review', DONE: 'bg-done',
+};
+
 export function StatusBadge({ status }: { status: TaskStatus }) {
-  const tone = status === 'DONE' ? 'solid' : status === 'TODO' ? 'outline' : 'teal';
-  return <Badge tone={tone}>{STATUS_LABEL[status]}</Badge>;
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      <span aria-hidden className={cn('size-2.5 rounded-full', STATUS_DOT[status])} />
+      {STATUS_LABEL[status]}
+    </span>
+  );
 }
 
 export function LeaveStatusBadge({ status }: { status: LeaveStatus }) {

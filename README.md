@@ -2,7 +2,7 @@
 
 WorkNest puts a team's week in one place: who is away, what is due, and the chat and documents around it. Each team has its own workspace, and nothing is shared between workspaces.
 
-Live at [worknest-ai.vercel.app](https://worknest-ai.vercel.app). Built by [Kamashwara D K](https://github.com/kamashwara-dk).
+Live at [worknest-ai.vercel.app](https://worknest-ai.vercel.app).
 
 ## What it does
 
@@ -10,6 +10,9 @@ Live at [worknest-ai.vercel.app](https://worknest-ai.vercel.app). Built by [Kama
 |---|---|
 | This week | See every day's due tasks and who is away, then what is waiting for them |
 | Tasks | Use a board or a list, drag cards or move them from the keyboard, filter by person and priority |
+| Quick add | Type a task as you would say it: "Send the invoices to Milo Friday urgent #finance" |
+| Workload | See how much each person has due on each day, and hand over what falls due while someone is away |
+| Catch-up | Come back from time off to a summary of what was finished, assigned and announced |
 | Leave | Request time off, approve or decline it, and see a month calendar of who is away |
 | Chat | Talk in channels and direct messages, with unread counts and online status |
 | Documents | Write rich text that saves as you type, private until shared |

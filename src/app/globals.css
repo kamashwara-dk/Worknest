@@ -8,9 +8,10 @@
      teal      something to do, or an action you can take
      marigold  someone is away. Nothing else may use it.
    ─────────────────────────────────────────────────────────────────────────── */
-:root {
+/* `.theme-page` returns to the page's own theme inside a dark band. */
+:root, :root:not([data-theme="dark"]) .theme-page {
   color-scheme: light;
-  --page: #f3f6f6;
+  --page: #eef4f4;
   --surface: #ffffff;
   --sunken: #e8eeee;
   --line: #d3dddf;
@@ -28,12 +29,21 @@
   --red-wash: #fae5e2;
   --on-red: #ffffff;
   --scrim: rgb(14 42 51 / 0.45);
+  /* The brand band behind the sidebar, the dashboard header and the landing page. */
+  --band: #0b3d3f;
+  --band-raised: #14585a;
+  /* Task progress. Always shown with its name. */
+  --todo: #5b737b;
+  --doing: #2b69cf;
+  --review: #7d4bc0;
+  --done: #17835a;
   /* Chart pair, checked for colour-blind separation on this surface. */
   --chart-1: #008a7a;
   --chart-2: #7044b8;
 }
 
 [data-theme="dark"] {
+  color: var(--ink);
   color-scheme: dark;
   --page: #10252d;
   --surface: #18323c;
@@ -53,6 +63,12 @@
   --red-wash: #552c2b;
   --on-red: #2b0a07;
   --scrim: rgb(4 14 18 / 0.65);
+  --band: #0b2e33;
+  --band-raised: #154a4e;
+  --todo: #8fa7af;
+  --doing: #7eabf2;
+  --review: #bd97ec;
+  --done: #5cc79a;
   --chart-1: #12a898;
   --chart-2: #a873d8;
 }
@@ -76,13 +92,22 @@
   --color-red-wash: var(--red-wash);
   --color-on-red: var(--on-red);
   --color-scrim: var(--scrim);
+  --color-band: var(--band);
+  --color-band-raised: var(--band-raised);
+  --color-todo: var(--todo);
+  --color-doing: var(--doing);
+  --color-review: var(--review);
+  --color-done: var(--done);
+
+  --shadow-card: 0 1px 2px rgb(11 61 63 / 0.07), 0 2px 8px rgb(11 61 63 / 0.05);
+  --shadow-lift: 0 2px 6px rgb(11 61 63 / 0.1), 0 14px 34px rgb(11 61 63 / 0.16);
 
   --font-display: var(--font-heading), system-ui, sans-serif;
   --font-sans: var(--font-body), system-ui, sans-serif;
 
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-lg: 12px;
 
   --animate-pop: pop 140ms ease-out;
   --animate-sheet-right: sheet-right 200ms cubic-bezier(0.2, 0.8, 0.2, 1);

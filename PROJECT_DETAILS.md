@@ -52,6 +52,14 @@ WorkNest is a **unified internal productivity platform** that consolidates the t
 
 ## 2. What's New
 
+### v0.5: a bolder look and four planning features
+- **Look:** dark teal header and sidebar, a colour for each person and task status, and a landing page built from the product's own components.
+- **Quick add:** `src/lib/quickAdd.ts` reads the person, day, priority and tags out of one typed line. It runs in the browser and uses no outside service.
+- **Workload:** a grid of people by day at `/w/[slug]/workload`.
+- **Handover:** tasks due during someone's approved leave can be passed on or shared out evenly.
+- **Catch-up:** for a week after leave ends, the dashboard sums up what happened during it.
+- These need no database changes. The API is `src/server/routers/plan.ts`.
+
 ### v0.4: redesign, security fixes and four features
 - **New interface**, light first with a dark theme. The week strip (due work and absences by day) is the centre of the product.
 - **Command palette** (Ctrl+K) over tasks, documents and people.
@@ -136,7 +144,9 @@ Task deletion is now permission-gated. Only the **task creator** or the **worksp
 
 ### 4.2 Dashboard ("This week")
 - Week strip: open tasks on the day they are due, with bars across the days someone is away
+- A one-line summary of the week, and quick add
 - Previous and next week
+- Catch-up after time off, and a warning when your own tasks fall due during your leave
 - "Needs you": leave requests to review (managers and above) and your own open tasks, soonest first
 - Latest announcements
 
@@ -581,12 +591,14 @@ Colours are CSS variables in `src/app/globals.css`, with a matching dark set. Co
 
 | Token | Light | Dark | Use |
 |-------|-------|------|-----|
-| Page | `#F3F6F6` | `#10252D` | Page background |
+| Page | `#EEF4F4` | `#10252D` | Page background |
 | Surface | `#FFFFFF` | `#18323C` | Panels, dialogs, fields |
 | Ink | `#0E2A33` | `#E6EFF0` | Text |
 | Line | `#D3DDDF` | `#2C4A55` | Borders |
 | Teal | `#0F6F6C` | `#58BEB6` | Actions and work that is due |
 | Marigold | `#E0A32E` | `#E9B44C` | Someone is away. Nothing else uses it |
+| Band | see `globals.css` | see `globals.css` | Sidebar, dashboard header and landing header. Put `data-theme="dark"` on the element, and `.theme-page` on light content inside it |
+| To do, doing, review, done | see `globals.css` | see `globals.css` | Task status, always beside its name |
 | Red | `#B8372B` | `#F4958B` | Urgent, late, or destructive |
 
 Headings use **Schibsted Grotesk** and everything else **Atkinson Hyperlegible Next**, both loaded with `next/font`.

@@ -14,7 +14,7 @@ test('every page opens without errors and fits every screen', async ({ page }) =
   page.on('pageerror', (e) => problems.push(`${page.url()} ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') problems.push(`${page.url()} ${m.text()}`); });
   const pages: [string, string][] = [
-    [go('dashboard'), 'This week'], [go('tasks'), 'Tasks'], [go('documents'), 'Documents'], [go('analytics'), 'Analytics'],
+    [go('dashboard'), 'This week'], [go('tasks'), 'Tasks'], [go('workload'), 'Workload'], [go('documents'), 'Documents'], [go('analytics'), 'Analytics'],
     [go('chat'), '#general'], [go('leaves'), 'Leave'], [go('team'), 'People'], [go('announcements'), 'Announcements'],
     [go('settings'), 'Settings'], ['/notes', 'My notes'], ['/profile', 'My profile'], ['/workspaces', 'Your workspaces'],
   ];
@@ -65,6 +65,53 @@ test('a task can be created, moved, edited and deleted', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Delete task' }).click();
   await page.getByRole('dialog', { name: 'Delete this task?' }).getByRole('button', { name: 'Delete task' }).click();
   await expect(page.getByText(title)).toHaveCount(0);
+});
+
+test('a typed task goes to the right person, and is handed over when they are away', async ({ page }) => {
+  const title = unique('Order the lanyards');
+  await page.goto(go('tasks'));
+  const box = page.getByLabel('Add a task in your own words');
+  // The help text goes once the words have been understood, which needs the list of people.
+  await box.fill(`${title} for Milo tomorrow urgent #events`);
+  for (const part of ['Milo Tester', 'Urgent priority', 'events']) {
+    await expect(page.getByRole('button', { name: new RegExp(`^${part}`) })).toBeVisible();
+  }
+  await box.press('Enter');
+  await expect(page.getByText('Added for Milo Tester')).toBeVisible();
+  await expect(box).toHaveValue('');
+  await expect(page.getByRole('region', { name: 'To do' }).getByText(title)).toBeAttached();
+
+  // Milo is away tomorrow and the day after.
+  await page.goto(go('workload'));
+  if (new Date().getDay() === 0) await page.getByRole('button', { name: 'Next week' }).click();
+  await expect(page.getByText(/Milo Tester has work due while away/)).toBeVisible();
+  await page.getByRole('button', { name: 'Hand over' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(`Who takes “${title}”`).selectOption(readRun().users.owner.id);
+  await dialog.getByRole('button', { name: 'Hand over 1 task' }).click();
+  await expect(page.getByText('Task handed over')).toBeVisible();
+
+  await page.goto(go('tasks'));
+  await page.getByRole('button', { name: title, exact: true }).click();
+  await expect(dialog.getByLabel('Assigned to')).toHaveValue(readRun().users.owner.id);
+});
+
+test('someone back from leave sees what they missed', async ({ page }) => {
+  await page.goto(go('dashboard'));
+  const card = page.getByRole('region', { name: /while you were away/i });
+  await expect(card).toContainText('New meeting room');
+  await expect(card).not.toContainText('Office closed on Friday');
+});
+
+test('asking for leave warns about work due on those days', async ({ page }) => {
+  await page.goto(go('leaves'));
+  await page.getByRole('button', { name: 'Request leave' }).first().click();
+  const dialog = page.getByRole('dialog');
+  const now = new Date();
+  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  await dialog.getByLabel('First day').fill(today);
+  await dialog.getByLabel('Last day').fill(today);
+  await expect(dialog.getByRole('status')).toContainText('due on those days');
 });
 
 test('dragging a card moves it straight away', async ({ page }) => {

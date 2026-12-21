@@ -15,6 +15,7 @@ export function useTaskCache() {
   const change = (update: (list: TaskList) => TaskList) => {
     client.setQueriesData<TaskList>({ queryKey: getQueryKey(trpc.tasks.list) }, (list) => list && update(list));
     void utils.tasks.invalidate();
+    void utils.plan.invalidate();
     void utils.analytics.invalidate();
   };
 

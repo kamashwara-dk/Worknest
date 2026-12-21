@@ -1,13 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { LeaveCalendar } from '@/components/leave/LeaveCalendar';
 import { LeaveDecision } from '@/components/leave/LeaveDecision';
+import { ClashNote } from '@/components/plan/HandoverDialog';
 import { Avatar } from '@/components/ui/Avatar';
 import { Count, LeaveStatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -16,7 +17,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { EmptyState, ErrorState, PageHeader, SkeletonList } from '@/components/ui/Page';
 import { Tab, Tabs, TabsContent, TabsList } from '@/components/ui/Tabs';
 import { trpc } from '@/lib/trpc/client';
-import { dayFromInput, formatDayRange, isManagerRole, LEAVE_TYPE_LABEL } from '@/lib/utils';
+import { dayFromInput, formatDayRange, isManagerRole, LEAVE_TYPE_LABEL, todayAsDay } from '@/lib/utils';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import type { LeaveRequest } from '@/types';
 
@@ -35,10 +36,17 @@ type FormValues = z.infer<typeof schema>;
 
 function RequestForm({ close }: { close: () => void }) {
   const utils = trpc.useUtils();
-  const { register, handleSubmit, formState: { errors } } = useForm<FormValues>({
+  const { register, handleSubmit, control, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { type: 'CASUAL', startDate: '', endDate: '', reason: '' },
   });
+  const [startDate, endDate] = useWatch({ control, name: ['startDate', 'endDate'] });
+  const hasDates = !!startDate && !!endDate && endDate >= startDate;
+  const { data: clashes } = trpc.plan.clashes.useQuery(
+    { from: dayFromInput(startDate || '2000-01-01'), to: dayFromInput(endDate || '2000-01-01') },
+    { enabled: hasDates }
+  );
+  const clashCount = hasDates ? clashes?.tasks.length ?? 0 : 0;
   const request = trpc.leaves.request.useMutation({
     onSuccess: () => { toast.success('Leave requested'); void utils.leaves.invalidate(); close(); },
     onError: (e) => toast.error(e.message),
@@ -66,6 +74,12 @@ function RequestForm({ close }: { close: () => void }) {
           {(field) => <Input {...field} type="date" {...register('endDate')} />}
         </Field>
       </div>
+      {clashCount > 0 && (
+        <p role="status" className="rounded-md border border-marigold bg-marigold-wash px-3 py-2 text-on-marigold">
+          <span className="font-semibold">You have {clashCount} {clashCount === 1 ? 'task' : 'tasks'} due on those days.</span>{' '}
+          You can hand {clashCount === 1 ? 'it' : 'them'} over once your leave is approved.
+        </p>
+      )}
       <Field label="Reason" hint="Only you and your managers can see this." error={errors.reason?.message}>
         {(field) => <Textarea {...field} rows={3} {...register('reason')} />}
       </Field>
@@ -77,7 +91,9 @@ function RequestForm({ close }: { close: () => void }) {
   );
 }
 
-function LeaveRow({ leave, showPerson, action }: { leave: LeaveRequest; showPerson?: boolean; action?: React.ReactNode }) {
+function LeaveRow({ leave, showPerson, action, note }: {
+  leave: LeaveRequest; showPerson?: boolean; action?: React.ReactNode; note?: React.ReactNode;
+}) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
       {showPerson && <Avatar name={leave.user.name} src={leave.user.avatar} size="md" />}
@@ -90,15 +106,21 @@ function LeaveRow({ leave, showPerson, action }: { leave: LeaveRequest; showPers
       </div>
       {leave.status !== 'PENDING' || !showPerson ? <LeaveStatusBadge status={leave.status} /> : null}
       {action}
+      {note}
     </li>
   );
 }
 
-const listClass = 'divide-y divide-line border-b border-line';
+const listClass = 'divide-y divide-line rounded-lg border border-line bg-surface px-5 shadow-card';
+
+const awayFrom = (leave: LeaveRequest, isMe: boolean) =>
+  ({ userId: leave.user.id, name: leave.user.name, isMe, startDate: leave.startDate, endDate: leave.endDate });
 
 export default function LeavesPage() {
   const utils = trpc.useUtils();
   const isManager = isManagerRole(useWorkspaceStore((s) => s.workspaceRole));
+  const today = todayAsDay();
+  const { data: me } = trpc.users.me.useQuery();
   const [requesting, setRequesting] = useState(false);
 
   const mine = trpc.leaves.list.useQuery({ all: false });
@@ -143,6 +165,7 @@ export default function LeavesPage() {
                 <LeaveRow
                   key={leave.id}
                   leave={leave}
+                  note={leave.status === 'APPROVED' && leave.endDate >= today && <ClashNote className="w-full" away={awayFrom(leave, true)} />}
                   action={leave.status === 'PENDING' && (
                     <Button
                       size="sm"
@@ -172,7 +195,13 @@ export default function LeavesPage() {
                 ) : (
                   <ul className={listClass}>
                     {pending.map((leave) => (
-                      <LeaveRow key={leave.id} leave={leave} showPerson action={<LeaveDecision id={leave.id} name={leave.user.name} />} />
+                      <LeaveRow
+                        key={leave.id}
+                        leave={leave}
+                        showPerson
+                        action={<LeaveDecision id={leave.id} name={leave.user.name} />}
+                        note={<ClashNote className="w-full" away={awayFrom(leave, leave.user.id === me?.id)} />}
+                      />
                     ))}
                   </ul>
                 )}

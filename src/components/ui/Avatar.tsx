@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { cn, getInitials } from '@/lib/utils';
+import { cn, getInitials, personColor } from '@/lib/utils';
 
 const sizes = {
   xs: 'size-5 text-[0.625rem]',
@@ -41,7 +41,8 @@ export function Avatar({
       ) : (
         <span
           aria-hidden
-          className={cn('grid place-items-center rounded-full bg-teal-wash font-semibold text-ink', sizes[size])}
+          className={cn('grid place-items-center rounded-full font-semibold text-white', sizes[size])}
+          style={{ backgroundColor: personColor(name) }}
         >
           {getInitials(name)}
         </span>
@@ -50,7 +51,7 @@ export function Avatar({
         <span
           className={cn(
             'absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface',
-            online ? 'bg-teal' : 'bg-line-strong'
+            online ? 'bg-done' : 'bg-line-strong'
           )}
         >
           <span className="sr-only">{online ? 'Online' : 'Offline'}</span>

@@ -21,9 +21,10 @@ export function AuthShell({ title, description, children }: { title: string; des
           <div className="mt-7">{children}</div>
         </div>
       </main>
-      <div aria-hidden inert className="hidden items-center overflow-hidden border-l border-line bg-sunken pl-12 lg:flex">
+      <div aria-hidden inert data-theme="dark" className="relative hidden flex-col justify-center gap-8 overflow-hidden bg-band pl-12 lg:flex">
+        <p className="max-w-[18ch] font-display text-4xl leading-tight font-bold">Know who’s in, what’s due and who can help.</p>
         <WeekStrip
-          className="w-[60rem] shrink-0"
+          className="theme-page w-[60rem] shrink-0 border-transparent"
           weekStart={SAMPLE_WEEK_START}
           today={SAMPLE_TODAY}
           tasks={SAMPLE_WEEK_TASKS}

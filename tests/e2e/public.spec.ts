@@ -18,6 +18,21 @@ test('the landing page shows leave landing on the week', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('the landing page shows a handover and reads a typed task', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Meera Nair, Thursday: away, 1 due')).toBeAttached();
+  await page.getByRole('button', { name: 'Hand them over' }).click();
+  await expect(page.getByText('Meera Nair, Thursday: away, 0 due')).toBeAttached();
+  await expect(page.getByText('Jonas Weber, Thursday: 1 due')).toBeAttached();
+
+  await page.getByLabel('Type a task').fill('Pay the caterer for Jonas urgent #events');
+  const facts = page.locator('#quick-add dl');
+  await expect(facts).toContainText('Jonas Weber');
+  await expect(facts).toContainText('Urgent');
+  await expect(facts).toContainText('events');
+  await expect(page.locator('#quick-add').getByText('Pay the caterer', { exact: true })).toBeVisible();
+});
+
 test('the sample board can be used from the keyboard', async ({ page }) => {
   await page.goto('/');
   const button = page.getByRole('button', { name: 'Move “Review the price list”' });
@@ -82,7 +97,7 @@ test('accounts cannot be created for someone else', async ({ request }) => {
 test('visitors can choose the dark theme, and it is remembered', async ({ page }) => {
   await page.goto('/');
   const barColour = page.locator('meta[name="theme-color"]');
-  await expect(barColour).toHaveAttribute('content', '#f3f6f6');
+  await expect(barColour).toHaveAttribute('content', '#eef4f4');
   await page.getByRole('button', { name: 'Use dark theme' }).click();
   await expect(barColour).toHaveAttribute('content', '#10252d');
   await page.goto('/login');

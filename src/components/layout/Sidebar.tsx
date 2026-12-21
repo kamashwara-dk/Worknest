@@ -22,7 +22,7 @@ function WorkspaceSwitcher() {
   return (
     <Menu>
       <MenuTrigger className="flex w-full items-center gap-2.5 rounded-md border border-line bg-surface px-2.5 py-2 text-left hover:border-line-strong">
-        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-sm bg-ink text-sm font-bold text-page">
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-sm bg-teal text-sm font-bold text-on-teal">
           {getInitials(workspaceName ?? '?')}
         </span>
         <span className="min-w-0 flex-1">
@@ -57,7 +57,7 @@ function NavItem({ link, count = 0, onNavigate }: { link: NavLink; count?: numbe
       aria-current={active ? 'page' : undefined}
       className={cn(
         'flex h-9 items-center gap-2.5 rounded-md px-2.5',
-        active ? 'bg-teal-wash font-semibold text-ink' : 'text-ink-soft hover:bg-sunken hover:text-ink'
+        active ? 'bg-teal-wash font-semibold text-ink' : 'text-ink-soft hover:bg-band-raised/50 hover:text-ink'
       )}
     >
       <link.icon size={18} aria-hidden className={cn('shrink-0', active && 'text-teal')} />
@@ -107,7 +107,7 @@ export function Sidebar() {
   const { navOpen, setNavOpen } = useUIStore();
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-4 border-r border-line px-3 py-4 lg:flex">
+      <aside data-theme="dark" className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-5 bg-band px-3 py-4 lg:flex">
         <Link href="/workspaces" className="self-start rounded-sm px-1.5"><Wordmark /></Link>
         <div className="min-h-0 flex-1"><Navigation /></div>
       </aside>

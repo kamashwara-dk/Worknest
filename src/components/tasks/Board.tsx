@@ -7,7 +7,7 @@ import {
 } from '@dnd-kit/core';
 import { MoreHorizontal, Plus } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
-import { Badge, PriorityBadge } from '@/components/ui/Badge';
+import { Badge, PriorityBadge, STATUS_DOT } from '@/components/ui/Badge';
 import { IconButton } from '@/components/ui/Button';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '@/components/ui/Menu';
 import { cn, describeDue, formatDay, STATUS_LABEL } from '@/lib/utils';
@@ -68,7 +68,7 @@ function CardBody({ task, onOpen, menu }: { task: Task; onOpen?: () => void; men
   );
 }
 
-const cardClass = 'rounded-md border border-line bg-surface p-3';
+const cardClass = 'rounded-md border border-line bg-surface p-3.5 shadow-card';
 
 function Card({ task, onOpen, onMove }: { task: Task; onOpen?: () => void; onMove: BoardProps['onMove'] }) {
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: task.id });
@@ -76,7 +76,7 @@ function Card({ task, onOpen, onMove }: { task: Task; onOpen?: () => void; onMov
     <li
       ref={setNodeRef}
       {...listeners}
-      className={cn(cardClass, 'cursor-grab touch-manipulation hover:border-line-strong', isDragging && 'opacity-40')}
+      className={cn(cardClass, 'cursor-grab touch-manipulation transition-shadow hover:shadow-lift', isDragging && 'opacity-40')}
     >
       <CardBody
         task={task}
@@ -115,13 +115,14 @@ function Column({ status, tasks, onOpen, onMove, onAdd }: BoardProps & { status:
       ref={setNodeRef}
       aria-label={STATUS_LABEL[status]}
       className={cn(
-        'flex w-[78vw] shrink-0 snap-start flex-col rounded-lg bg-sunken p-2 sm:w-72 xl:w-auto xl:min-w-0 xl:flex-1',
+        'flex w-[78vw] shrink-0 snap-start flex-col overflow-hidden rounded-lg bg-sunken p-2.5 pt-0 sm:w-72 xl:w-auto xl:min-w-0 xl:flex-1',
         isOver && 'outline-2 outline-teal'
       )}
     >
-      <div className="flex items-center gap-2 pb-2 pl-1.5">
+      <span aria-hidden className={cn('-mx-2.5 h-1', STATUS_DOT[status])} />
+      <div className="flex items-center gap-2 py-2 pl-1">
         <h2 className="text-base">{STATUS_LABEL[status]}</h2>
-        <span className="text-ink-soft tabular-nums">{tasks.length}</span>
+        <span className="grid h-6 min-w-6 place-items-center rounded-full bg-surface px-1.5 text-sm text-ink-soft tabular-nums">{tasks.length}</span>
         {onAdd && (
           <IconButton label={`Add a task to ${STATUS_LABEL[status]}`} size="icon-sm" className="ml-auto" onClick={() => onAdd(status)}>
             <Plus size={16} />
@@ -163,7 +164,7 @@ export function Board(props: BoardProps) {
         ))}
       </div>
       <DragOverlay dropAnimation={null}>
-        {dragging && <div className={cn(cardClass, 'cursor-grabbing border-teal shadow-lg')}><CardBody task={dragging} /></div>}
+        {dragging && <div className={cn(cardClass, 'cursor-grabbing rotate-1 border-teal shadow-lift')}><CardBody task={dragging} /></div>}
       </DragOverlay>
     </DndContext>
   );
