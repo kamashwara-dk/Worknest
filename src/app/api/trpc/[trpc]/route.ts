@@ -10,12 +10,12 @@ const handler = (req: NextRequest) =>
     router: appRouter,
     // Pass the raw request so context can read the x-workspace-id header
     createContext: () => createContext(req),
-    onError:
-      process.env.NODE_ENV === 'development'
-        ? ({ path, error }) => {
-            console.error(`❌ tRPC failed on ${path ?? '<no-path>'}: ${error.message}`);
-          }
-        : undefined,
+    onError: ({ path, error }) => {
+      // Refusals such as "not signed in" are normal in production; only faults are worth a log line.
+      if (process.env.NODE_ENV === 'development' || error.code === 'INTERNAL_SERVER_ERROR') {
+        console.error(`tRPC failed on ${path ?? '<no-path>'}: ${error.message}`);
+      }
+    },
   });
 
 export { handler as GET, handler as POST };
