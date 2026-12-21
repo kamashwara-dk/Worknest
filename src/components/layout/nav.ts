@@ -1,6 +1,6 @@
 import {
   CalendarDays, CalendarOff, ChartNoAxesColumn, FileText, Megaphone, MessageSquare,
-  Settings, SquareCheck, StickyNote, UserRound, Users, type LucideIcon,
+  Scale, Settings, SquareCheck, StickyNote, UserRound, Users, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavLink {
@@ -17,6 +17,7 @@ export function workspaceNav(slug: string): { label: string; links: NavLink[] }[
       links: [
         { label: 'This week', href: `${base}/dashboard`, icon: CalendarDays },
         { label: 'Tasks', href: `${base}/tasks`, icon: SquareCheck },
+        { label: 'Workload', href: `${base}/workload`, icon: Scale },
         { label: 'Documents', href: `${base}/documents`, icon: FileText },
         { label: 'Analytics', href: `${base}/analytics`, icon: ChartNoAxesColumn },
       ],

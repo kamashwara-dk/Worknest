@@ -14,7 +14,7 @@ export function escapeHtml(value: string): string {
 /** Shared email frame. `title` and `body` must already be escaped. */
 function layout(title: string, body: string, action: { label: string; url: string }) {
   return `
-    <div style="background:#F3F6F6;padding:32px 16px;font-family:Arial,sans-serif;color:#0E2A33;">
+    <div style="background:#EEF4F4;padding:32px 16px;font-family:Arial,sans-serif;color:#0E2A33;">
       <div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #D3DDDF;border-radius:8px;padding:32px;">
         <p style="margin:0 0 24px;font-weight:bold;color:#0F6F6C;">WorkNest</p>
         <h1 style="font-size:22px;line-height:1.3;margin:0 0 16px;">${title}</h1>

@@ -16,6 +16,7 @@ export function LeaveDecision({ id, name }: { id: string; name: string }) {
 
   const refresh = () => {
     void utils.leaves.invalidate();
+    void utils.plan.invalidate();
     void utils.analytics.invalidate();
   };
   // On failure the request may already have been decided elsewhere, so refresh either way.

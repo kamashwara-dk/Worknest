@@ -103,6 +103,15 @@ export function isManagerRole(role: string | null | undefined): boolean {
   return role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER';
 }
 
+/** Each person keeps one colour everywhere. White text passes 4.5:1 on all of them; none is marigold, which means away. */
+const PERSON_COLORS = ['#b03a63', '#7449bd', '#3a5fc4', '#0b7189', '#1f7a4d', '#a8462c', '#8f3c9e', '#5a6a1c'];
+
+export function personColor(name: string): string {
+  let hash = 0;
+  for (const char of name.trim().toLowerCase()) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
+  return PERSON_COLORS[hash % PERSON_COLORS.length];
+}
+
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';

@@ -112,7 +112,7 @@ export const tasksRouter = createTRPCRouter({
           status: { not: 'DONE' },
           dueDate: { gte: input.from, lte: input.to },
         },
-        select: { id: true, title: true, dueDate: true, priority: true },
+        select: { id: true, title: true, dueDate: true, priority: true, assignee: { select: { name: true, avatar: true } } },
         orderBy: { dueDate: 'asc' },
         take: 200,
       })
