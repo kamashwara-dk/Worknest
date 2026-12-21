@@ -6,7 +6,7 @@ export const notificationsRouter = createTRPCRouter({
   list: workspaceProcedure
     .input(
       z.object({
-        limit: z.number().default(20),
+        limit: z.number().int().min(1).max(100).default(20),
         unreadOnly: z.boolean().default(false),
       }).optional()
     )

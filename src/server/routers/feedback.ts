@@ -25,7 +25,7 @@ export const feedbackRouter = createTRPCRouter({
   list: superAdminProcedure
     .input(
       z.object({
-        limit: z.number().default(50),
+        limit: z.number().int().min(1).max(100).default(50),
         cursor: z.string().optional(),
       }).optional()
     )

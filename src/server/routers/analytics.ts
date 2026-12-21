@@ -1,21 +1,28 @@
 import { z } from 'zod';
-import { createTRPCRouter, workspaceProcedure } from '../trpc';
-import { subDays, eachDayOfInterval, format } from 'date-fns';
+import { createTRPCRouter, workspaceProcedure, workspaceManagerProcedure } from '../trpc';
+import { subDays } from 'date-fns';
+
+const range = z.object({ days: z.number().int().min(1).max(365).default(30) }).optional();
+const dayKey = (date: Date) => date.toISOString().slice(0, 10);
 
 export const analyticsRouter = createTRPCRouter({
   overview: workspaceProcedure
-    .input(z.object({ days: z.number().default(30) }).optional())
+    .input(range)
     .query(async ({ ctx, input }) => {
       const days = input?.days ?? 30;
       const startDate = subDays(new Date(), days);
 
-      const [totalTasks, completedTasks, activeMembersCount, pendingLeaves] =
+      const [totalTasks, completedTasks, openTasks, activeMembersCount, pendingLeaves] =
         await Promise.all([
           ctx.prisma.task.count({
             where: { workspaceId: ctx.workspaceId, createdAt: { gte: startDate } },
           }),
           ctx.prisma.task.count({
-            where: { workspaceId: ctx.workspaceId, status: 'DONE', updatedAt: { gte: startDate } },
+            // Same population as totalTasks, so the rate can never pass 100%.
+            where: { workspaceId: ctx.workspaceId, status: 'DONE', createdAt: { gte: startDate } },
+          }),
+          ctx.prisma.task.count({
+            where: { workspaceId: ctx.workspaceId, status: { not: 'DONE' } },
           }),
           ctx.prisma.membership.count({
             where: { workspaceId: ctx.workspaceId },
@@ -28,15 +35,16 @@ export const analyticsRouter = createTRPCRouter({
       const completionRate =
         totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
-      return { totalTasks, completedTasks, completionRate, activeMembersCount, pendingLeaves };
+      return { totalTasks, completedTasks, openTasks, completionRate, activeMembersCount, pendingLeaves };
     }),
 
   taskTrend: workspaceProcedure
-    .input(z.object({ days: z.number().default(30) }).optional())
+    .input(range)
     .query(async ({ ctx, input }) => {
       const days = input?.days ?? 30;
       const startDate = subDays(new Date(), days);
-      const dateRange = eachDayOfInterval({ start: startDate, end: new Date() });
+      const today = new Date();
+      const dateRange = Array.from({ length: days + 1 }, (_, i) => subDays(today, days - i));
 
       const [created, completed] = await Promise.all([
         ctx.prisma.task.groupBy({
@@ -55,16 +63,16 @@ export const analyticsRouter = createTRPCRouter({
       const completedMap = new Map<string, number>();
 
       created.forEach((item) => {
-        const key = format(item.createdAt, 'yyyy-MM-dd');
+        const key = dayKey(item.createdAt);
         createdMap.set(key, (createdMap.get(key) ?? 0) + item._count);
       });
       completed.forEach((item) => {
-        const key = format(item.updatedAt, 'yyyy-MM-dd');
+        const key = dayKey(item.updatedAt);
         completedMap.set(key, (completedMap.get(key) ?? 0) + item._count);
       });
 
       return dateRange.map((date) => {
-        const key = format(date, 'yyyy-MM-dd');
+        const key = dayKey(date);
         return { date: key, created: createdMap.get(key) ?? 0, completed: completedMap.get(key) ?? 0 };
       });
     }),
@@ -78,7 +86,8 @@ export const analyticsRouter = createTRPCRouter({
     return result.map((item) => ({ priority: item.priority, count: item._count }));
   }),
 
-  leavesByType: workspaceProcedure.query(async ({ ctx }) => {
+  // Leave types are sensitive in small teams, so only managers see the breakdown.
+  leavesByType: workspaceManagerProcedure.query(async ({ ctx }) => {
     const result = await ctx.prisma.leaveRequest.groupBy({
       by: ['type'],
       where: { workspaceId: ctx.workspaceId, status: 'APPROVED' },
@@ -88,7 +97,7 @@ export const analyticsRouter = createTRPCRouter({
   }),
 
   teamActivity: workspaceProcedure
-    .input(z.object({ days: z.number().default(30) }).optional())
+    .input(range)
     .query(async ({ ctx, input }) => {
       const days = input?.days ?? 30;
       const startDate = subDays(new Date(), days);
@@ -98,12 +107,7 @@ export const analyticsRouter = createTRPCRouter({
         select: { updatedAt: true },
       });
 
-      const heatmap: Record<string, number> = {};
-      tasks.forEach((task) => {
-        const key = `${task.updatedAt.getDay()}-${task.updatedAt.getHours()}`;
-        heatmap[key] = (heatmap[key] ?? 0) + 1;
-      });
-
-      return heatmap;
+      // The client buckets these by day and hour in the viewer's own timezone.
+      return tasks.map((task) => task.updatedAt);
     }),
 });

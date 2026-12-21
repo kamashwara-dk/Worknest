@@ -2,6 +2,7 @@ import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
 import { ZodError } from 'zod';
 import { type Context } from './context';
+import { provisionUser } from './provisionUser';
 
 const t = initTRPC.context<Context>().create({
   transformer: superjson,
@@ -28,23 +29,7 @@ const enforceUserIsAuthed = t.middleware(async ({ ctx, next }) => {
     throw new TRPCError({ code: 'UNAUTHORIZED' });
   }
 
-  let dbUser = ctx.dbUser;
-  if (!dbUser) {
-    const name =
-      ctx.user.user_metadata?.full_name ??
-      ctx.user.email?.split('@')[0] ??
-      'User';
-    dbUser = await ctx.prisma.user.create({
-      data: {
-        supabaseId: ctx.user.id,
-        email: ctx.user.email!,
-        name,
-        avatar:
-          ctx.user.user_metadata?.avatar_url ??
-          `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=178582&color=fff&size=128`,
-      },
-    });
-  }
+  const dbUser = ctx.dbUser ?? (await provisionUser(ctx.user)).user;
 
   return next({ ctx: { ...ctx, user: ctx.user, dbUser } });
 });
@@ -128,29 +113,11 @@ const enforceWorkspaceOwner = t.middleware(({ ctx, next }) => {
   });
 });
 
-// ─── Legacy global-role middleware (kept for backward compat) ─────────────────
-
-const enforceUserIsManager = t.middleware(({ ctx, next }) => {
-  if (!ctx.user || !ctx.dbUser) throw new TRPCError({ code: 'UNAUTHORIZED' });
-  if (ctx.dbUser.role !== 'MANAGER' && ctx.dbUser.role !== 'ADMIN') {
-    throw new TRPCError({ code: 'FORBIDDEN', message: 'Manager or Admin access required' });
-  }
-  return next({ ctx: { ...ctx, user: ctx.user, dbUser: ctx.dbUser } });
-});
-
-const enforceUserIsAdmin = t.middleware(({ ctx, next }) => {
-  if (!ctx.user || !ctx.dbUser) throw new TRPCError({ code: 'UNAUTHORIZED' });
-  if (ctx.dbUser.role !== 'ADMIN') {
-    throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
-  }
-  return next({ ctx: { ...ctx, user: ctx.user, dbUser: ctx.dbUser } });
-});
 
 // ─── Exported procedures ──────────────────────────────────────────────────────
 
 export const protectedProcedure = t.procedure.use(enforceUserIsAuthed);
-export const managerProcedure   = t.procedure.use(enforceUserIsAuthed).use(enforceUserIsManager);
-export const adminProcedure     = t.procedure.use(enforceUserIsAuthed).use(enforceUserIsAdmin);
+
 
 // Super admin — system-wide, not workspace-scoped
 export const superAdminProcedure = t.procedure.use(enforceUserIsAuthed).use(

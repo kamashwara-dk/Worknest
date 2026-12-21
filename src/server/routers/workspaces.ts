@@ -4,29 +4,22 @@ import {
   createTRPCRouter,
   protectedProcedure,
   workspaceProcedure,
-  workspaceManagerProcedure,
   workspaceAdminProcedure,
   workspaceOwnerProcedure,
 } from '../trpc';
 import { generateJoinCode, normaliseJoinCode } from '@/lib/joinCode';
-
-// Converts a workspace name to a URL-safe slug, e.g. "Acme Corp" → "acme-corp"
-function toSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .slice(0, 48);
-}
+import { toSlug } from '@/lib/slug';
+import { ratelimit } from '@/lib/redis';
+import { publicUser, publicWorkspace } from '../selects';
 
 export const workspacesRouter = createTRPCRouter({
   // ── List all workspaces the current user belongs to ──────────────────────
   list: protectedProcedure.query(async ({ ctx }) => {
     const memberships = await ctx.prisma.membership.findMany({
       where: { userId: ctx.dbUser!.id },
-      include: { workspace: true },
+      include: {
+        workspace: { select: { ...publicWorkspace, _count: { select: { memberships: true } } } },
+      },
       orderBy: { joinedAt: 'asc' },
     });
     return memberships.map((m) => ({
@@ -42,7 +35,7 @@ export const workspacesRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const workspace = await ctx.prisma.workspace.findUnique({
         where: { slug: input.slug },
-        include: { _count: { select: { memberships: true } } },
+        select: { ...publicWorkspace, _count: { select: { memberships: true } } },
       });
       if (!workspace) throw new TRPCError({ code: 'NOT_FOUND' });
 
@@ -72,7 +65,7 @@ export const workspacesRouter = createTRPCRouter({
       let slug = baseSlug;
       const existing = await ctx.prisma.workspace.findUnique({ where: { slug } });
       if (existing) {
-        slug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
+        slug = `${baseSlug}-${crypto.randomUUID().slice(0, 6)}`;
       }
 
       const workspace = await ctx.prisma.workspace.create({
@@ -96,7 +89,7 @@ export const workspacesRouter = createTRPCRouter({
             ],
           },
         },
-        include: { memberships: true },
+        select: publicWorkspace,
       });
 
       return workspace;
@@ -117,6 +110,7 @@ export const workspacesRouter = createTRPCRouter({
           ...(input.name && { name: input.name }),
           ...(input.logoUrl !== undefined && { logoUrl: input.logoUrl }),
         },
+        select: publicWorkspace,
       });
     }),
 
@@ -131,7 +125,7 @@ export const workspacesRouter = createTRPCRouter({
     list: workspaceProcedure.query(async ({ ctx }) => {
       return ctx.prisma.membership.findMany({
         where: { workspaceId: ctx.workspaceId },
-        include: { user: true },
+        include: { user: { select: publicUser } },
         orderBy: { joinedAt: 'asc' },
       });
     }),
@@ -235,17 +229,36 @@ export const workspacesRouter = createTRPCRouter({
   joinByCode: protectedProcedure
     .input(z.object({ code: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
+      // Codes are short, so guessing must be slow. If Redis is down, joining still works.
+      if (ratelimit) {
+        const allowed = await ratelimit
+          .limit(`join:${ctx.dbUser!.id}`)
+          .then((r) => r.success)
+          .catch((error) => {
+            console.error('Rate limiter unavailable:', error);
+            return true;
+          });
+        if (!allowed) {
+          throw new TRPCError({
+            code: 'TOO_MANY_REQUESTS',
+            message: 'Too many attempts. Wait a minute and try again.',
+          });
+        }
+      }
+
       const normalised = normaliseJoinCode(input.code);
 
-      const workspace = await ctx.prisma.workspace.findUnique({
+      const found = await ctx.prisma.workspace.findUnique({
         where: { joinCode: normalised },
+        select: { ...publicWorkspace, joinCodeEnabled: true },
       });
 
-      if (!workspace) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Invalid workspace code' });
+      if (!found) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'No workspace uses that code. Check it and try again.' });
       }
-      if (!workspace.joinCodeEnabled) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: 'This workspace is not accepting new members via code' });
+      const { joinCodeEnabled, ...workspace } = found;
+      if (!joinCodeEnabled) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'This workspace is not accepting new members by code' });
       }
 
       // Already a member?
@@ -351,7 +364,7 @@ export const workspacesRouter = createTRPCRouter({
       .mutation(async ({ ctx, input }) => {
         const link = await ctx.prisma.workspaceInviteLink.findUnique({
           where: { token: input.token },
-          include: { workspace: true },
+          include: { workspace: { select: publicWorkspace } },
         });
 
         if (!link) throw new TRPCError({ code: 'NOT_FOUND' });
@@ -369,16 +382,23 @@ export const workspacesRouter = createTRPCRouter({
         });
         if (existing) return { membership: existing, workspace: link.workspace };
 
-        // Create membership + increment use count atomically
-        const [membership] = await ctx.prisma.$transaction([
-          ctx.prisma.membership.create({
-            data: { userId: ctx.dbUser!.id, workspaceId: link.workspaceId, role: 'MEMBER' },
-          }),
-          ctx.prisma.workspaceInviteLink.update({
-            where: { id: link.id },
+        // Claim a use first; the condition stops parallel joins from passing the limit.
+        const membership = await ctx.prisma.$transaction(async (tx) => {
+          const claimed = await tx.workspaceInviteLink.updateMany({
+            where: {
+              id: link.id,
+              isActive: true,
+              ...(link.maxUses !== null && { useCount: { lt: link.maxUses } }),
+            },
             data: { useCount: { increment: 1 } },
-          }),
-        ]);
+          });
+          if (claimed.count === 0) {
+            throw new TRPCError({ code: 'FORBIDDEN', message: 'This invite link has reached its maximum uses' });
+          }
+          return tx.membership.create({
+            data: { userId: ctx.dbUser!.id, workspaceId: link.workspaceId, role: 'MEMBER' },
+          });
+        });
 
         return { membership, workspace: link.workspace };
       }),

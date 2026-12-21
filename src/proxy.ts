@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { safeNext } from '@/lib/safeNext';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey =
@@ -7,6 +8,13 @@ const supabaseKey =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 export async function proxy(request: NextRequest) {
+  // Supabase falls back to the site root when a redirect URL is not on its allow list.
+  if (request.nextUrl.pathname === '/' && request.nextUrl.searchParams.has('code')) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/auth/callback';
+    return NextResponse.redirect(url);
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
@@ -38,7 +46,9 @@ export async function proxy(request: NextRequest) {
 
   // Workspace management routes (picker, create)
   const isWorkspaceManagementRoute =
-    pathname.startsWith('/workspaces') || pathname.startsWith('/notes');
+    pathname.startsWith('/workspaces') ||
+    pathname.startsWith('/notes') ||
+    pathname.startsWith('/admin');
 
   // Legacy app routes (profile is workspace-agnostic)
   const isProfileRoute = pathname.startsWith('/profile');
@@ -63,15 +73,17 @@ export async function proxy(request: NextRequest) {
     !user
   ) {
     const url = request.nextUrl.clone();
+    url.search = '';
+    url.searchParams.set('next', pathname + request.nextUrl.search);
     url.pathname = '/login';
     return NextResponse.redirect(url);
   }
 
   // Redirect logged-in users away from auth pages
   if (isAuthRoute && user) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/workspaces';
-    return NextResponse.redirect(url);
+    return NextResponse.redirect(
+      new URL(safeNext(request.nextUrl.searchParams.get('next')), request.url)
+    );
   }
 
   // Redirect root dashboard/app paths to workspace picker

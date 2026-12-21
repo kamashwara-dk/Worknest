@@ -1,13 +1,35 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
+import type { WorkspaceRole } from '@prisma/client';
 import { createTRPCRouter, workspaceProcedure, workspaceManagerProcedure } from '../trpc';
+import { publicUser } from '../selects';
+import type { Context } from '../context';
+
+const isManager = (role: WorkspaceRole) => role !== 'MEMBER';
+
+/** Private channels have no member list, so they are limited to managers and above. */
+async function assertChannelAccess(
+  ctx: { prisma: Context['prisma']; workspaceId: string; dbMembership: { role: WorkspaceRole } },
+  channelId: string
+) {
+  const channel = await ctx.prisma.channel.findFirst({
+    where: { id: channelId, workspaceId: ctx.workspaceId },
+    select: { isPrivate: true },
+  });
+  if (!channel || (channel.isPrivate && !isManager(ctx.dbMembership.role))) {
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Channel not found' });
+  }
+}
 
 export const chatRouter = createTRPCRouter({
   // ── Channels ──────────────────────────────────────────────────────────────
   channels: createTRPCRouter({
     list: workspaceProcedure.query(async ({ ctx }) => {
       return ctx.prisma.channel.findMany({
-        where: { workspaceId: ctx.workspaceId },
+        where: {
+          workspaceId: ctx.workspaceId,
+          ...(!isManager(ctx.dbMembership.role) && { isPrivate: false }),
+        },
         orderBy: { createdAt: 'asc' },
         include: { _count: { select: { messages: true } } },
       });
@@ -15,11 +37,18 @@ export const chatRouter = createTRPCRouter({
 
     create: workspaceManagerProcedure
       .input(z.object({
-        name: z.string().min(1).max(50),
-        description: z.string().optional(),
+        name: z.string().trim().toLowerCase()
+          .regex(/^[\p{L}\p{N}][\p{L}\p{N}-]{0,49}$/u, 'Use letters, numbers and hyphens'),
+        description: z.string().max(200).optional(),
         isPrivate: z.boolean().default(false),
       }))
       .mutation(async ({ ctx, input }) => {
+        const taken = await ctx.prisma.channel.findUnique({
+          where: { workspaceId_name: { workspaceId: ctx.workspaceId, name: input.name } },
+        });
+        if (taken) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'A channel with that name already exists' });
+        }
         return ctx.prisma.channel.create({
           data: { ...input, workspaceId: ctx.workspaceId },
         });
@@ -32,12 +61,13 @@ export const chatRouter = createTRPCRouter({
       .input(z.object({
         channelId: z.string(),
         cursor: z.string().optional(),
-        limit: z.number().default(50),
+        limit: z.number().int().min(1).max(100).default(50),
       }))
       .query(async ({ ctx, input }) => {
+        await assertChannelAccess(ctx, input.channelId);
         const messages = await ctx.prisma.message.findMany({
           where: { channelId: input.channelId, channel: { workspaceId: ctx.workspaceId } },
-          include: { sender: true },
+          include: { sender: { select: publicUser } },
           orderBy: { createdAt: 'desc' },
           take: input.limit + 1,
           ...(input.cursor && { cursor: { id: input.cursor }, skip: 1 }),
@@ -52,23 +82,34 @@ export const chatRouter = createTRPCRouter({
       .input(z.object({
         channelId: z.string(),
         content: z.string().min(1).max(4000),
-        type: z.enum(['TEXT', 'IMAGE', 'FILE']).default('TEXT'),
-        fileUrl: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
+        await assertChannelAccess(ctx, input.channelId);
         return ctx.prisma.message.create({
           data: { ...input, senderId: ctx.dbUser.id },
-          include: { sender: true },
+          include: { sender: { select: publicUser } },
         });
       }),
 
     edit: workspaceProcedure
       .input(z.object({ id: z.string(), content: z.string().min(1).max(4000) }))
       .mutation(async ({ ctx, input }) => {
+        const existing = await ctx.prisma.message.findFirst({
+          where: {
+            id: input.id,
+            senderId: ctx.dbUser.id,
+            OR: [
+              { channel: { workspaceId: ctx.workspaceId } },
+              { conversation: { workspaceId: ctx.workspaceId } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Message not found' });
         return ctx.prisma.message.update({
-          where: { id: input.id, senderId: ctx.dbUser.id },
+          where: { id: existing.id },
           data: { content: input.content, editedAt: new Date() },
-          include: { sender: true },
+          include: { sender: { select: publicUser } },
         });
       }),
   }),
@@ -98,11 +139,16 @@ export const chatRouter = createTRPCRouter({
       });
 
       // Return with the "other" member resolved
-      return convs.map((c) => ({
-        ...c,
-        other: c.memberOneId === ctx.dbUser.id ? c.memberTwo : c.memberOne,
-        lastMessage: c.messages[0] ?? null,
-      }));
+      return convs
+        .map((c) => ({
+          ...c,
+          other: c.memberOneId === ctx.dbUser.id ? c.memberTwo : c.memberOne,
+          lastMessage: c.messages[0] ?? null,
+        }))
+        .sort((a, b) =>
+          (b.lastMessage?.createdAt ?? b.createdAt).getTime() -
+          (a.lastMessage?.createdAt ?? a.createdAt).getTime()
+        );
     }),
 
     // Get or create a conversation between current user and another member
@@ -155,7 +201,7 @@ export const chatRouter = createTRPCRouter({
       .input(z.object({
         conversationId: z.string(),
         cursor: z.string().optional(),
-        limit: z.number().default(50),
+        limit: z.number().int().min(1).max(100).default(50),
       }))
       .query(async ({ ctx, input }) => {
         // Verify caller is a participant
@@ -170,7 +216,7 @@ export const chatRouter = createTRPCRouter({
 
         const messages = await ctx.prisma.message.findMany({
           where: { conversationId: input.conversationId },
-          include: { sender: true },
+          include: { sender: { select: publicUser } },
           orderBy: { createdAt: 'desc' },
           take: input.limit + 1,
           ...(input.cursor && { cursor: { id: input.cursor }, skip: 1 }),
@@ -186,8 +232,6 @@ export const chatRouter = createTRPCRouter({
       .input(z.object({
         conversationId: z.string(),
         content: z.string().min(1).max(4000),
-        type: z.enum(['TEXT', 'IMAGE', 'FILE']).default('TEXT'),
-        fileUrl: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         // Verify caller is a participant
@@ -205,10 +249,9 @@ export const chatRouter = createTRPCRouter({
             conversationId: input.conversationId,
             senderId: ctx.dbUser.id,
             content: input.content,
-            type: input.type,
-            fileUrl: input.fileUrl,
+
           },
-          include: { sender: true },
+          include: { sender: { select: publicUser } },
         });
       }),
   }),

@@ -1,38 +1,60 @@
 import { Resend } from 'resend';
 
-function getResend() {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    return null;
-  }
-  return new Resend(apiKey);
+const appUrl = () => process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-export async function sendWelcomeEmail(email: string, name: string) {
-  const resend = getResend();
-  if (!resend) {
-    console.warn('Resend API key not configured — skipping welcome email');
+/** Shared email frame. `title` and `body` must already be escaped. */
+function layout(title: string, body: string, action: { label: string; url: string }) {
+  return `
+    <div style="background:#F3F6F6;padding:32px 16px;font-family:Arial,sans-serif;color:#0E2A33;">
+      <div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #D3DDDF;border-radius:8px;padding:32px;">
+        <p style="margin:0 0 24px;font-weight:bold;color:#0F6F6C;">WorkNest</p>
+        <h1 style="font-size:22px;line-height:1.3;margin:0 0 16px;">${title}</h1>
+        <div style="font-size:16px;line-height:1.55;">${body}</div>
+        <a href="${escapeHtml(action.url)}" style="display:inline-block;margin-top:24px;background:#0F6F6C;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold;">${action.label}</a>
+      </div>
+    </div>`;
+}
+
+/** Never throws: a failed email must not undo the action that triggered it. */
+async function send(to: string, subject: string, html: string) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.warn('Resend is not configured; email skipped');
     return;
   }
   try {
-    await resend.emails.send({
+    const { error } = await new Resend(apiKey).emails.send({
       from: process.env.RESEND_FROM_EMAIL ?? 'noreply@worknest.app',
-      to: email,
-      subject: 'Welcome to WorkNest 🎉',
-      html: `
-        <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; background: #0A1828; color: #fff; padding: 40px; border-radius: 12px;">
-          <h1 style="color: #178582; font-size: 28px; margin-bottom: 8px;">Welcome to WorkNest</h1>
-          <p style="color: #a1a1aa; font-size: 16px; margin-bottom: 24px;">Your team's daily command center.</p>
-          <p style="font-size: 16px;">Hi ${name},</p>
-          <p style="font-size: 16px; color: #d4d4d8;">Your account has been created successfully. You can now access all WorkNest features including task management, team chat, leave requests, and more.</p>
-          <a href="${process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'}/dashboard" style="display: inline-block; background: #178582; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600; margin-top: 24px;">Go to Dashboard →</a>
-          <p style="color: #71717a; font-size: 14px; margin-top: 32px;">WorkNest — Your team's daily command center.</p>
-        </div>
-      `,
+      to,
+      // Header text, not HTML: strip line breaks rather than escaping.
+      subject: subject.replace(/[\r\n]+/g, ' '),
+      html,
     });
+    if (error) console.error('Email was not accepted:', error.message);
   } catch (error) {
-    console.error('Failed to send welcome email:', error);
+    console.error('Failed to send email:', error);
   }
+}
+
+export async function sendWelcomeEmail(email: string, name: string) {
+  await send(
+    email,
+    'Welcome to WorkNest',
+    layout(
+      'Your account is ready',
+      `<p>Hi ${escapeHtml(name)},</p><p>Create a workspace for your team, or join one with a code from a colleague.</p>`,
+      { label: 'Open WorkNest', url: `${appUrl()}/workspaces` }
+    )
+  );
 }
 
 export async function sendLeaveApprovalEmail(
@@ -42,32 +64,21 @@ export async function sendLeaveApprovalEmail(
   leaveType: string,
   startDate: string,
   endDate: string,
-  comments?: string
+  comments: string | undefined,
+  workspaceSlug: string
 ) {
-  const resend = getResend();
-  if (!resend) {
-    console.warn('Resend API key not configured — skipping leave email');
-    return;
-  }
-  const isApproved = status === 'APPROVED';
-  try {
-    await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL ?? 'noreply@worknest.app',
-      to: email,
-      subject: `Leave Request ${isApproved ? 'Approved' : 'Rejected'} — WorkNest`,
-      html: `
-        <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; background: #0A1828; color: #fff; padding: 40px; border-radius: 12px;">
-          <h1 style="color: ${isApproved ? '#BFA181' : '#EF4444'}; font-size: 24px;">Leave Request ${isApproved ? 'Approved ✓' : 'Rejected ✗'}</h1>
-          <p>Hi ${name},</p>
-          <p style="color: #d4d4d8;">Your <strong>${leaveType}</strong> leave request from <strong>${startDate}</strong> to <strong>${endDate}</strong> has been <strong>${status.toLowerCase()}</strong>.</p>
-          ${comments ? `<p style="color: #a1a1aa; background: #0D1F35; padding: 12px; border-radius: 8px; border-left: 3px solid #178582;">Manager's note: ${comments}</p>` : ''}
-          <a href="${process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'}/leaves" style="display: inline-block; background: #178582; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600; margin-top: 24px;">View Leave Details →</a>
-        </div>
-      `,
-    });
-  } catch (error) {
-    console.error('Failed to send leave approval email:', error);
-  }
+  const title = `Your leave request was ${status === 'APPROVED' ? 'approved' : 'declined'}`;
+  await send(
+    email,
+    title,
+    layout(
+      title,
+      `<p>Hi ${escapeHtml(name)},</p>
+       <p>This covers your ${escapeHtml(leaveType.toLowerCase())} leave from ${escapeHtml(startDate)} to ${escapeHtml(endDate)}.</p>
+       ${comments ? `<p>Note from your manager: ${escapeHtml(comments)}</p>` : ''}`,
+      { label: 'View your leave', url: `${appUrl()}/w/${workspaceSlug}/leaves` }
+    )
+  );
 }
 
 export async function sendInvitationEmail(
@@ -76,36 +87,14 @@ export async function sendInvitationEmail(
   workspaceName: string,
   inviteUrl: string
 ) {
-  const resend = getResend();
-  if (!resend) {
-    console.warn('Resend API key not configured — skipping invitation email');
-    return;
-  }
-  try {
-    await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL ?? 'noreply@worknest.app',
-      to: email,
-      subject: `${inviterName} invited you to ${workspaceName} on WorkNest`,
-      html: `
-        <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; background: #0A1828; color: #fff; padding: 40px; border-radius: 12px;">
-          <h1 style="color: #178582; font-size: 24px; margin-bottom: 8px;">You're invited to WorkNest</h1>
-          <p style="color: #a1a1aa; font-size: 16px; margin-bottom: 24px;">Your team's daily command center.</p>
-          <p style="font-size: 16px;">Hi there,</p>
-          <p style="font-size: 16px; color: #d4d4d8;">
-            <strong>${inviterName}</strong> has invited you to join the
-            <strong style="color: #BFA181;">${workspaceName}</strong> workspace on WorkNest.
-          </p>
-          <p style="color: #a1a1aa; font-size: 14px;">This invitation expires in 7 days.</p>
-          <a href="${inviteUrl}" style="display: inline-block; background: #178582; color: #fff; padding: 14px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; margin-top: 24px; font-size: 16px;">
-            Accept Invitation →
-          </a>
-          <p style="color: #71717a; font-size: 12px; margin-top: 32px;">
-            If you didn't expect this invitation, you can safely ignore this email.
-          </p>
-        </div>
-      `,
-    });
-  } catch (error) {
-    console.error('Failed to send invitation email:', error);
-  }
+  await send(
+    email,
+    `${inviterName} invited you to ${workspaceName} on WorkNest`,
+    layout(
+      `Join ${escapeHtml(workspaceName)} on WorkNest`,
+      `<p>${escapeHtml(inviterName)} invited you to their workspace. The invitation expires in 7 days.</p>
+       <p>If you were not expecting this, you can ignore it.</p>`,
+      { label: 'View invitation', url: inviteUrl }
+    )
+  );
 }

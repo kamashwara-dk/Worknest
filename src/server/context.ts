@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 import { prisma } from '@/lib/prisma';
 import type { User, Membership } from '@prisma/client';
 
+export type ActiveMembership = Membership & { workspace: { slug: string; name: string } };
+
 export async function createContext(req?: NextRequest) {
   const supabase = await createClient();
   const {
@@ -10,7 +12,7 @@ export async function createContext(req?: NextRequest) {
   } = await supabase.auth.getUser();
 
   let dbUser: User | null = null;
-  let dbMembership: Membership | null = null;
+  let dbMembership: ActiveMembership | null = null;
   let workspaceId: string | null = null;
 
   if (user) {
@@ -25,6 +27,7 @@ export async function createContext(req?: NextRequest) {
         where: {
           userId_workspaceId: { userId: dbUser.id, workspaceId: wsId },
         },
+        include: { workspace: { select: { slug: true, name: true } } },
       });
       if (dbMembership) {
         workspaceId = wsId;

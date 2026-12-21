@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, workspaceProcedure, workspaceManagerProcedure } from '../trpc';
 import { sendLeaveApprovalEmail } from '@/lib/resend';
+import { publicUser } from '../selects';
 
 export const leavesRouter = createTRPCRouter({
   list: workspaceProcedure
@@ -22,14 +23,40 @@ export const leavesRouter = createTRPCRouter({
         where: {
           workspaceId: ctx.workspaceId,
           ...(input?.status && { status: input.status }),
-          ...(!input?.all || !isManagerOrAbove
-            ? { userId: input?.userId ?? ctx.dbUser.id }
-            : {}),
+          // Members only ever see their own requests, whatever they ask for.
+          ...(!isManagerOrAbove
+            ? { userId: ctx.dbUser.id }
+            : input?.userId
+              ? { userId: input.userId }
+              : input?.all
+                ? {}
+                : { userId: ctx.dbUser.id }),
         },
-        include: { user: true },
+        include: { user: { select: publicUser } },
         orderBy: { createdAt: 'desc' },
       });
     }),
+
+  /** Who is away in a date range. Names and dates only: type and reason stay private. */
+  calendar: workspaceProcedure
+    .input(z.object({ from: z.date(), to: z.date() }))
+    .query(({ ctx, input }) =>
+      ctx.prisma.leaveRequest.findMany({
+        where: {
+          workspaceId: ctx.workspaceId,
+          status: 'APPROVED',
+          startDate: { lte: input.to },
+          endDate: { gte: input.from },
+        },
+        select: {
+          id: true,
+          startDate: true,
+          endDate: true,
+          user: { select: { id: true, name: true, avatar: true } },
+        },
+        orderBy: { startDate: 'asc' },
+      })
+    ),
 
   request: workspaceProcedure
     .input(
@@ -37,13 +64,16 @@ export const leavesRouter = createTRPCRouter({
         type: z.enum(['SICK', 'CASUAL', 'EARNED', 'MATERNITY', 'PATERNITY', 'UNPAID']),
         startDate: z.date(),
         endDate: z.date(),
-        reason: z.string().min(10).max(500),
+        reason: z.string().trim().min(10).max(500),
+      }).refine((v) => v.endDate >= v.startDate, {
+        message: 'End date must be on or after the start date',
+        path: ['endDate'],
       })
     )
     .mutation(async ({ ctx, input }) => {
       const leave = await ctx.prisma.leaveRequest.create({
         data: { ...input, workspaceId: ctx.workspaceId, userId: ctx.dbUser.id },
-        include: { user: true },
+        include: { user: { select: publicUser } },
       });
 
       // Notify workspace managers/admins/owner
@@ -63,7 +93,7 @@ export const leavesRouter = createTRPCRouter({
           title: 'New leave request',
           body: `${ctx.dbUser.name} has requested ${input.type.toLowerCase()} leave`,
           type: 'LEAVE_REQUEST',
-          link: `/w/${ctx.workspaceId}/leaves`,
+          link: `/w/${ctx.dbMembership.workspace.slug}/leaves`,
         })),
       });
 
@@ -75,14 +105,17 @@ export const leavesRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const leave = await ctx.prisma.leaveRequest.findFirst({
         where: { id: input.id, workspaceId: ctx.workspaceId },
-        include: { user: true },
+        include: { user: { select: publicUser } },
       });
-      if (!leave) throw new TRPCError({ code: 'NOT_FOUND' });
+      if (!leave) throw new TRPCError({ code: 'NOT_FOUND', message: 'Request not found' });
+      if (leave.status !== 'PENDING') {
+        throw new TRPCError({ code: 'CONFLICT', message: `This request is already ${leave.status.toLowerCase()}` });
+      }
 
       const updated = await ctx.prisma.leaveRequest.update({
         where: { id: input.id },
         data: { status: 'APPROVED', approvedBy: ctx.dbUser.id, comments: input.comments },
-        include: { user: true },
+        include: { user: { select: publicUser } },
       });
 
       await ctx.prisma.notification.create({
@@ -92,7 +125,7 @@ export const leavesRouter = createTRPCRouter({
           title: 'Leave request approved',
           body: `Your ${leave.type.toLowerCase()} leave has been approved`,
           type: 'LEAVE_APPROVED',
-          link: `/w/${ctx.workspaceId}/leaves`,
+          link: `/w/${ctx.dbMembership.workspace.slug}/leaves`,
         },
       });
 
@@ -103,7 +136,8 @@ export const leavesRouter = createTRPCRouter({
         leave.type,
         leave.startDate.toDateString(),
         leave.endDate.toDateString(),
-        input.comments
+        input.comments,
+        ctx.dbMembership.workspace.slug
       );
 
       return updated;
@@ -119,14 +153,17 @@ export const leavesRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const leave = await ctx.prisma.leaveRequest.findFirst({
         where: { id: input.id, workspaceId: ctx.workspaceId },
-        include: { user: true },
+        include: { user: { select: publicUser } },
       });
-      if (!leave) throw new TRPCError({ code: 'NOT_FOUND' });
+      if (!leave) throw new TRPCError({ code: 'NOT_FOUND', message: 'Request not found' });
+      if (leave.status !== 'PENDING') {
+        throw new TRPCError({ code: 'CONFLICT', message: `This request is already ${leave.status.toLowerCase()}` });
+      }
 
       const updated = await ctx.prisma.leaveRequest.update({
         where: { id: input.id },
         data: { status: 'REJECTED', approvedBy: ctx.dbUser.id, comments: input.comments },
-        include: { user: true },
+        include: { user: { select: publicUser } },
       });
 
       await ctx.prisma.notification.create({
@@ -136,7 +173,7 @@ export const leavesRouter = createTRPCRouter({
           title: 'Leave request rejected',
           body: `Your ${leave.type.toLowerCase()} leave has been rejected`,
           type: 'LEAVE_REJECTED',
-          link: `/w/${ctx.workspaceId}/leaves`,
+          link: `/w/${ctx.dbMembership.workspace.slug}/leaves`,
         },
       });
 
@@ -147,7 +184,8 @@ export const leavesRouter = createTRPCRouter({
         leave.type,
         leave.startDate.toDateString(),
         leave.endDate.toDateString(),
-        input.comments
+        input.comments,
+        ctx.dbMembership.workspace.slug
       );
 
       return updated;
@@ -160,6 +198,9 @@ export const leavesRouter = createTRPCRouter({
         where: { id: input.id, workspaceId: ctx.workspaceId, userId: ctx.dbUser.id },
       });
       if (!leave) throw new TRPCError({ code: 'FORBIDDEN' });
+      if (leave.status !== 'PENDING') {
+        throw new TRPCError({ code: 'CONFLICT', message: 'Only pending requests can be cancelled' });
+      }
       return ctx.prisma.leaveRequest.update({
         where: { id: input.id },
         data: { status: 'CANCELLED' },

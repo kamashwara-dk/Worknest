@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, workspaceProcedure } from '../trpc';
+import { publicUser } from '../selects';
 
 export const documentsRouter = createTRPCRouter({
   list: workspaceProcedure
@@ -23,7 +24,12 @@ export const documentsRouter = createTRPCRouter({
           ...(input?.authorId && { authorId: input.authorId }),
           ...(input?.isPublic !== undefined && { isPublic: input.isPublic }),
         },
-        include: { author: true },
+        // Listing content would send every document's full text to the browser.
+        select: {
+          id: true, title: true, authorId: true, isPublic: true, tags: true,
+          version: true, createdAt: true, updatedAt: true,
+          author: { select: publicUser },
+        },
         orderBy: { updatedAt: 'desc' },
       });
     }),
@@ -33,7 +39,7 @@ export const documentsRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const doc = await ctx.prisma.document.findFirst({
         where: { id: input.id, workspaceId: ctx.workspaceId },
-        include: { author: true },
+        include: { author: { select: publicUser } },
       });
       if (!doc) throw new TRPCError({ code: 'NOT_FOUND' });
       if (!doc.isPublic && doc.authorId !== ctx.dbUser.id) {
@@ -54,7 +60,7 @@ export const documentsRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       return ctx.prisma.document.create({
         data: { ...input, workspaceId: ctx.workspaceId, authorId: ctx.dbUser.id },
-        include: { author: true },
+        include: { author: { select: publicUser } },
       });
     }),
 
@@ -79,7 +85,7 @@ export const documentsRouter = createTRPCRouter({
       return ctx.prisma.document.update({
         where: { id },
         data: { ...data, version: { increment: 1 } },
-        include: { author: true },
+        include: { author: { select: publicUser } },
       });
     }),
 
