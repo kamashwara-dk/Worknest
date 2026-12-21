@@ -7,8 +7,11 @@ import { provisionUser } from './provisionUser';
 const t = initTRPC.context<Context>().create({
   transformer: superjson,
   errorFormatter({ shape, error }) {
+    // A cause means something unplanned was thrown. Its text can describe the database, so it stays in the log.
+    const unplanned = error.code === 'INTERNAL_SERVER_ERROR' && !!error.cause;
     return {
       ...shape,
+      message: unplanned ? 'Something went wrong on our side. Try again in a moment.' : shape.message,
       data: {
         ...shape.data,
         zodError:

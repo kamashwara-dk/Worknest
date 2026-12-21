@@ -551,7 +551,7 @@ The Announcements page has two tabs:
 - No client-side role checks are trusted — all enforced at the API layer
 
 ### Database Connection
-- `DATABASE_URL` uses Transaction pooler (port 6543) with `pgbouncer=true&connection_limit=5`
+- `DATABASE_URL` uses Transaction pooler (port 6543) with `pgbouncer=true&connection_limit=5`. If a Supabase pooler address is set with port 5432, `src/lib/databaseUrl.ts` switches it to 6543, because session mode allows only 15 clients
 - Prevents connection exhaustion on Vercel serverless functions
 - `DIRECT_URL` uses Session mode (port 5432) for migrations only
 
