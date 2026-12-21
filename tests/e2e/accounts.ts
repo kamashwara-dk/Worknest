@@ -64,9 +64,17 @@ export async function createRun(): Promise<Run> {
         memberships: { create: [{ userId: owner, role: 'OWNER' }, { userId: member, role: 'MEMBER' }] },
         channels: { create: [{ name: 'general', description: 'For everyone' }, { name: 'leads', isPrivate: true }] },
         leaveRequests: {
-          create: { userId: member, type: 'EARNED', reason: 'A long weekend', status: 'APPROVED', startDate: day(1), endDate: day(2) },
+          create: [
+            { userId: member, type: 'EARNED', reason: 'A long weekend', status: 'APPROVED', startDate: day(1), endDate: day(2) },
+            { userId: owner, type: 'EARNED', reason: 'A short break', status: 'APPROVED', startDate: day(-3), endDate: day(-1) },
+          ],
         },
-        announcements: { create: { title: 'Office closed on Friday', body: 'The lifts are being repaired.', authorId: owner, pinned: true } },
+        announcements: {
+          create: [
+            { title: 'Office closed on Friday', body: 'The lifts are being repaired.', authorId: owner, pinned: true },
+            { title: 'New meeting room', body: 'Second floor, by the stairs.', authorId: member, createdAt: day(-2) },
+          ],
+        },
       },
       include: { channels: true },
     });
