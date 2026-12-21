@@ -19,8 +19,8 @@ interface DialogProps {
 const placement = {
   modal:
     'inset-x-4 top-[max(1rem,8vh)] mx-auto max-h-[calc(100dvh-2rem-8vh)] max-w-lg rounded-lg border border-line animate-pop',
-  right: 'inset-y-0 right-0 w-[min(26rem,100vw)] border-l border-line animate-sheet-right',
-  left: 'inset-y-0 left-0 w-[min(19rem,88vw)] border-r border-line animate-sheet-left',
+  right: 'inset-y-0 right-0 w-[min(26rem,100vw)] border-l border-line pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] animate-sheet-right',
+  left: 'inset-y-0 left-0 w-[min(19rem,88vw)] border-r border-line pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] animate-sheet-left',
 };
 
 /** Radix handles focus trapping, Escape and returning focus to the trigger. */

@@ -6,6 +6,7 @@ import { Board } from '@/components/tasks/Board';
 import { Button } from '@/components/ui/Button';
 import { WeekStrip } from '@/components/week/WeekStrip';
 import { createClient } from '@/lib/supabase/client';
+import { cn } from '@/lib/utils';
 import {
   SAMPLE_ABSENCES, SAMPLE_BOARD, SAMPLE_REQUEST, SAMPLE_TODAY, SAMPLE_WEEK_START, SAMPLE_WEEK_TASKS,
 } from './sampleWeek';
@@ -57,8 +58,8 @@ export function EntryActions({ compact }: { compact?: boolean }) {
     return <Button asChild size={size}><Link href="/workspaces">Open your workspaces</Link></Button>;
   }
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button asChild size={size} variant={compact ? 'quiet' : 'secondary'} className={compact ? '' : 'order-2'}>
+    <div className={cn('flex flex-wrap', compact ? 'justify-end sm:gap-2' : 'gap-2')}>
+      <Button asChild size={size} variant={compact ? 'quiet' : 'secondary'} className={compact ? 'px-2.5 sm:px-4' : 'order-2'}>
         <Link href="/login">Sign in</Link>
       </Button>
       <Button asChild size={size}><Link href="/register">Create an account</Link></Button>

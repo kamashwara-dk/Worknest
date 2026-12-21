@@ -1,16 +1,16 @@
 // WorkNest service worker.
 // Pages always come from the network, so a deploy is visible immediately; the cached
-// landing page is only an offline fallback. Hashed build files are safe to cache.
+// offline page is only a fallback. Hashed build files are safe to cache.
 // Bump the version whenever this file's caching rules change.
 
-const CACHE_NAME = 'worknest-v2';
-const OFFLINE_URL = '/';
+const CACHE_NAME = 'worknest-v3';
+const OFFLINE_URL = '/offline.html';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll([OFFLINE_URL, '/manifest.json', '/worknest-icon.svg']))
+      .then((cache) => cache.add(OFFLINE_URL))
   );
   self.skipWaiting();
 });

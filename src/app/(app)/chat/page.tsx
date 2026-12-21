@@ -57,7 +57,7 @@ export default function ChatPage() {
   const title = channel ? `#${channel.name}` : conversation?.other.name ?? 'Conversation';
 
   return (
-    <div className="-mx-4 flex h-[calc(100dvh-11rem)] overflow-hidden border-y border-line bg-surface sm:mx-0 sm:rounded-lg sm:border lg:h-[calc(100dvh-8.5rem)]">
+    <div className="-mx-4 flex h-[calc(100dvh-11rem-env(safe-area-inset-bottom))] short:-mt-4 short:h-[calc(100dvh-6.5rem-env(safe-area-inset-bottom))] overflow-hidden border-y border-line bg-surface sm:mx-0 sm:rounded-lg sm:border lg:h-[calc(100dvh-8.5rem)]">
       <div className={cn('w-full shrink-0 border-line lg:block lg:w-72 lg:border-r', isChosen && 'hidden')}>
         <ThreadList active={thread} onSelect={open} />
       </div>

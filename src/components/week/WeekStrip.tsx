@@ -101,7 +101,7 @@ export function WeekStrip({
           return (
             <div
               key={dayKey(day)}
-              className={cn('border-line px-3 pt-3 pb-2', i > 0 && 'border-l', i > 4 && 'bg-page')}
+              className={cn('border-line px-3 pt-3 pb-2', i > 0 && 'border-l', i > 4 && 'bg-page px-1.5 xl:px-3')}
               style={{ gridColumn: i + 1, gridRow: 1 }}
             >
               <p className={cn('flex items-baseline gap-1.5', isToday ? 'font-bold text-teal' : 'text-ink-soft')}>

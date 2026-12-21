@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, Inbox, LogOut, Menu as MenuIcon, MessageCircleQuestion, Moon, Search, Sun, UserRound } from 'lucide-react';
+import { toast } from 'sonner';
+import { Bell, Inbox, Download, LogOut, Menu as MenuIcon, MessageCircleQuestion, Search, UserRound } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Count } from '@/components/ui/Badge';
 import { IconButton } from '@/components/ui/Button';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useSignOut } from '@/hooks/useSignOut';
-import { useTheme } from '@/hooks/useTheme';
+import { useInstall } from '@/hooks/useInstall';
 import { trpc } from '@/lib/trpc/client';
 import { useNotificationStore } from '@/store/useNotificationStore';
 import { useUIStore } from '@/store/useUIStore';
@@ -19,13 +21,17 @@ export function Topbar() {
   const router = useRouter();
   const signOut = useSignOut();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const { theme, toggleTheme } = useTheme();
+  const { way: installWay, prompt: promptInstall } = useInstall();
   const workspaceId = useWorkspaceStore((s) => s.workspaceId);
   const { setNavOpen, setNotificationPanelOpen, setCommandPaletteOpen } = useUIStore();
   const { unreadCount, setNotifications, setUnreadCount } = useNotificationStore();
 
   const { data: me } = trpc.users.me.useQuery();
-  const { data: notifications } = trpc.notifications.list.useQuery({ limit: 30 }, { enabled: !!workspaceId });
+  const { data: notifications } = trpc.notifications.list.useQuery(
+    { limit: 30 },
+    // Realtime adds new ones instantly; this covers projects where it is not switched on.
+    { enabled: !!workspaceId, refetchInterval: 30_000 }
+  );
 
   useEffect(() => {
     if (!notifications) return;
@@ -45,7 +51,7 @@ export function Topbar() {
   }, [setCommandPaletteOpen]);
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-page px-4 lg:px-8">
+    <header className="sticky top-0 z-20 flex h-14 short:h-12 items-center gap-2 border-b border-line bg-page px-4 lg:px-8">
       <IconButton label="Open menu" className="-ml-2 lg:hidden" onClick={() => setNavOpen(true)}>
         <MenuIcon size={20} />
       </IconButton>
@@ -54,7 +60,7 @@ export function Topbar() {
         <button
           type="button"
           onClick={() => setCommandPaletteOpen(true)}
-          className="flex h-9 w-full max-w-80 items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-ink-soft hover:border-ink-soft"
+          className="flex h-9 w-full min-w-0 max-w-80 items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-ink-soft hover:border-ink-soft"
         >
           <Search size={16} aria-hidden />
           <span className="flex-1 truncate text-left">Search or jump to</span>
@@ -62,7 +68,8 @@ export function Topbar() {
         </button>
       )}
 
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <ThemeToggle />
         {workspaceId && (
           <span className="relative">
             <IconButton
@@ -86,10 +93,15 @@ export function Topbar() {
             </div>
             <MenuSeparator />
             <MenuItem onSelect={() => router.push('/profile')}><UserRound size={16} aria-hidden /> My profile</MenuItem>
-            <MenuItem onSelect={(e) => { e.preventDefault(); toggleTheme(); }}>
-              {theme === 'dark' ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />}
-              {theme === 'dark' ? 'Use light theme' : 'Use dark theme'}
-            </MenuItem>
+            {installWay && (
+              <MenuItem
+                onSelect={() => installWay === 'prompt'
+                  ? void promptInstall()
+                  : toast('In your browser’s Share menu, choose “Add to Home Screen”.', { duration: 10_000 })}
+              >
+                <Download size={16} aria-hidden /> Install the app
+              </MenuItem>
+            )}
             <MenuItem onSelect={() => setFeedbackOpen(true)}><MessageCircleQuestion size={16} aria-hidden /> Send feedback</MenuItem>
             {me?.isSuperAdmin && (
               <MenuItem onSelect={() => router.push('/admin/feedback')}><Inbox size={16} aria-hidden /> Read feedback</MenuItem>

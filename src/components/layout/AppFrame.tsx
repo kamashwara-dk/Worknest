@@ -24,7 +24,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
       <Sidebar />
       <div className="lg:pl-60">
         <Topbar />
-        <main id="content" tabIndex={-1} className="mx-auto max-w-6xl px-4 pt-6 pb-24 outline-none lg:px-8 lg:pt-8 lg:pb-12">
+        <main id="content" tabIndex={-1} className="mx-auto max-w-6xl px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none short:pt-4 short:pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pt-8 lg:pb-12">
           {children}
         </main>
       </div>

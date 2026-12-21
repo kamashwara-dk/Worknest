@@ -16,11 +16,12 @@ export function Mark({ className }: { className?: string }) {
   );
 }
 
-export function Wordmark({ className }: { className?: string }) {
+/** `compact` keeps only the mark on phones, where the header is tight. */
+export function Wordmark({ className, compact }: { className?: string; compact?: boolean }) {
   return (
     <span className={cn('inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight', className)}>
       <Mark />
-      WorkNest
+      {compact ? <span className="sr-only sm:not-sr-only">WorkNest</span> : 'WorkNest'}
     </span>
   );
 }

@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { BoardDemo, EntryActions, WeekDemo } from '@/components/landing/Demos';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { Wordmark } from '@/components/ui/Wordmark';
 
 const ALSO = [
@@ -22,8 +23,11 @@ export default function LandingPage() {
   return (
     <>
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-8">
-        <Wordmark />
-        <EntryActions compact />
+        <Wordmark compact />
+        <div className="flex items-center gap-1 sm:gap-2">
+          <ThemeToggle />
+          <EntryActions compact />
+        </div>
       </header>
 
       <main>

@@ -19,8 +19,8 @@ import type { ThreadRef } from './ThreadList';
 type Pages = { messages: Message[]; nextCursor?: string }[];
 
 const GROUP_GAP_MS = 5 * 60_000;
-// Realtime delivers messages instantly; this catches anything it misses.
-const FALLBACK_REFRESH_MS = 20_000;
+// Keeps an open thread current even where Supabase Realtime is not switched on.
+const FALLBACK_REFRESH_MS = 5_000;
 
 function useThread({ kind, id }: ThreadRef) {
   const utils = trpc.useUtils();
@@ -112,13 +112,13 @@ export function Thread({
 
   return (
     <section aria-label={title} className="flex h-full min-w-0 flex-col">
-      <header className="flex items-center gap-2 border-b border-line px-4 py-3">
+      <header className="flex items-center gap-2 border-b border-line px-4 py-3 short:py-1.5">
         <IconButton label="Back to conversations" size="icon-sm" className="-ml-1.5 lg:hidden" onClick={onBack}>
           <ArrowLeft size={18} />
         </IconButton>
         <div className="min-w-0">
           <h1 className="truncate text-lg">{title}</h1>
-          {description && <p className="truncate text-sm text-ink-soft">{description}</p>}
+          {description && <p className="truncate text-sm text-ink-soft short:hidden">{description}</p>}
         </div>
       </header>
 
@@ -183,7 +183,7 @@ export function Thread({
         </div>
       </div>
 
-      <form className="flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <form className="flex items-end gap-2 border-t border-line p-3 short:py-1.5" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <Textarea
           ref={box}
           aria-label={`Message ${title}`}

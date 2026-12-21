@@ -131,7 +131,7 @@ export function MobileTabs() {
   return (
     <nav
       aria-label="Quick access"
-      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:hidden"
     >
       {tabs.map((tab) => {
         const active = isActive(pathname, tab.href);
@@ -141,17 +141,19 @@ export function MobileTabs() {
             href={tab.href}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'relative flex h-15 flex-col items-center justify-center gap-0.5 text-sm focus-visible:-outline-offset-2',
+              'relative flex h-15 flex-col items-center justify-center gap-0.5 text-sm short:h-11 short:flex-row short:gap-2 focus-visible:-outline-offset-2',
               active ? 'font-semibold text-teal' : 'text-ink-soft'
             )}
           >
-            <tab.icon size={20} aria-hidden />
+            <span className="relative">
+              <tab.icon size={20} aria-hidden />
+              {tab.label === 'Chat' && hasUnread && (
+                <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-teal">
+                  <span className="sr-only">Unread messages</span>
+                </span>
+              )}
+            </span>
             {tab.label}
-            {tab.label === 'Chat' && hasUnread && (
-              <span className="absolute top-2 left-[calc(50%+0.6rem)] size-2 rounded-full bg-teal">
-                <span className="sr-only">Unread messages</span>
-              </span>
-            )}
           </Link>
         );
       })}

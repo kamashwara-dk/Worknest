@@ -63,7 +63,7 @@ export default function TeamPage() {
           {visible.length === 0 ? (
             <EmptyState title="Nobody matches">Try part of a name, email or job title.</EmptyState>
           ) : (
-            <ul className="grid gap-x-10 sm:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-x-10 sm:grid-cols-2">
               {visible.map((m) => (
                 <li key={m.id} className="border-b border-line">
                   <button

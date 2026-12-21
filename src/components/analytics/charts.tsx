@@ -123,7 +123,7 @@ export function ActivityGrid({ times }: { times: (Date | string)[] }) {
   const shade = (n: number) => (n === 0 ? 'var(--sunken)' : `color-mix(in oklab, var(--chart-1) ${20 + 80 * (n / max)}%, var(--surface))`);
 
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full min-w-[40rem] table-fixed border-separate border-spacing-0.5">
         <thead>
           <tr>

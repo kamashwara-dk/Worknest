@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A phone on its side: very little height, so bars get thinner. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023.98px));
+
 /* ── WorkNest tokens ──────────────────────────────────────────────────────────
    Two colours carry meaning everywhere:
      teal      something to do, or an action you can take
@@ -96,6 +99,7 @@
 
 @layer base {
   body {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
     background: var(--page);
     color: var(--ink);
     font-family: var(--font-sans);

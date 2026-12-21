@@ -44,7 +44,7 @@ function Toolbar({ editor }: { editor: Editor }) {
   ];
 
   return (
-    <div role="group" aria-label="Formatting" className="sticky top-14 z-10 mb-5 flex gap-0.5 overflow-x-auto border-y border-line bg-page py-1">
+    <div role="group" aria-label="Formatting" className="sticky top-14 z-10 short:top-12 mb-5 flex gap-0.5 overflow-x-auto border-y border-line bg-page py-1">
       {buttons.map(({ label, icon: Icon, active, disabled, act }) => (
         <IconButton
           key={label}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>You’re offline | WorkNest</title>
+<script>try{if(localStorage.getItem('worknest-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
+<style>
+  :root { color-scheme: light; --page: #f3f6f6; --ink: #0e2a33; --soft: #4a636c; --teal: #0f6f6c; --on: #fff; }
+  [data-theme="dark"] { color-scheme: dark; --page: #10252d; --ink: #e6eff0; --soft: #a5bcc3; --teal: #58beb6; --on: #06211f; }
+  body { margin: 0; min-height: 100dvh; display: grid; align-content: center; padding: 1.5rem; box-sizing: border-box; background: var(--page); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; }
+  main { width: 100%; max-width: 32rem; margin: 0 auto; }
+  h1 { margin: 0; font-size: 1.875rem; line-height: 1.2; }
+  p { margin: .5rem 0 1.5rem; color: var(--soft); }
+  button { height: 2.5rem; padding: 0 1rem; border: 0; border-radius: 6px; background: var(--teal); color: var(--on); font: 600 1rem system-ui, sans-serif; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>You’re offline</h1>
+  <p>WorkNest needs a connection to show your team’s week. This page reloads when you’re back online.</p>
+  <button type="button" onclick="location.reload()">Try again</button>
+</main>
+<script>addEventListener('online', function () { location.reload() })</script>
+</body>
+</html>
