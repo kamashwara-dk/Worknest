@@ -16,23 +16,19 @@ export async function createContext(req?: NextRequest) {
   let workspaceId: string | null = null;
 
   if (user) {
-    dbUser = await prisma.user.findUnique({
-      where: { supabaseId: user.id },
-    });
-
-    // Resolve active workspace from the request header sent by the tRPC client
+    // Resolve active workspace from the request header sent by the tRPC client.
+    // Looked up together, because this runs before every API call.
     const wsId = req?.headers.get('x-workspace-id') ?? null;
-    if (wsId && dbUser) {
-      dbMembership = await prisma.membership.findUnique({
-        where: {
-          userId_workspaceId: { userId: dbUser.id, workspaceId: wsId },
-        },
-        include: { workspace: { select: { slug: true, name: true } } },
-      });
-      if (dbMembership) {
-        workspaceId = wsId;
-      }
-    }
+    [dbUser, dbMembership] = await Promise.all([
+      prisma.user.findUnique({ where: { supabaseId: user.id } }),
+      wsId
+        ? prisma.membership.findFirst({
+            where: { workspaceId: wsId, user: { supabaseId: user.id } },
+            include: { workspace: { select: { slug: true, name: true } } },
+          })
+        : null,
+    ]);
+    if (dbMembership) workspaceId = wsId;
   }
 
   return {

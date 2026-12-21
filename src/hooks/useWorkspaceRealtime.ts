@@ -56,7 +56,7 @@ function useMessageFeed(workspaceId: string | null, userId: string | null) {
   const enabled = !!workspaceId && !!userId;
   const { data: channels } = trpc.chat.channels.list.useQuery(undefined, { enabled });
   // Refetched so conversations started by someone else appear without a reload.
-  const { data: conversations } = trpc.chat.dm.conversations.useQuery(undefined, { enabled, refetchInterval: 60_000 });
+  const { data: conversations } = trpc.chat.dm.conversations.useQuery(undefined, { enabled, refetchInterval: 20_000 });
 
   // A stable string keeps the subscription alive when lists refetch without changing.
   const threads = useMemo(
