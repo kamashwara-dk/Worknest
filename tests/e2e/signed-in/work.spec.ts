@@ -120,6 +120,8 @@ test('dragging a card moves it straight away', async ({ page }) => {
   await page.goto(go('tasks?new=1'));
   await page.getByRole('dialog').getByLabel('Title').fill(title);
   await page.getByRole('dialog').getByRole('button', { name: 'Create task' }).click();
+  // The card shows up behind the dialog, which blocks the mouse until it has closed.
+  await expect(page.getByRole('dialog')).toBeHidden();
   const card = page.getByRole('listitem').filter({ hasText: title });
   const target = page.getByRole('region', { name: 'In review' });
   const from = (await card.boundingBox())!;
