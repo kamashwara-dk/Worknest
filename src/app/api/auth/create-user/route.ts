@@ -1,37 +1,21 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { provisionUser } from '@/server/provisionUser';
 import { sendWelcomeEmail } from '@/lib/resend';
 
-export async function POST(req: NextRequest) {
+export async function POST() {
+  const supabase = await createClient();
+  const { data: { user: authUser } } = await supabase.auth.getUser();
+  if (!authUser) {
+    return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  }
+
   try {
-    const { supabaseId, email, name, department } = await req.json();
-
-    if (!supabaseId || !email || !name) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
-    }
-
-    // Check if user already exists
-    const existing = await prisma.user.findUnique({ where: { supabaseId } });
-    if (existing) {
-      return NextResponse.json({ user: existing });
-    }
-
-    const user = await prisma.user.create({
-      data: {
-        supabaseId,
-        email,
-        name,
-        department: department || null,
-        avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=178582&color=fff&size=128`,
-      },
-    });
-
-    // Send welcome email (non-blocking)
-    sendWelcomeEmail(email, name).catch(console.error);
-
-    return NextResponse.json({ user });
+    const { user, created } = await provisionUser(authUser);
+    if (created) await sendWelcomeEmail(user.email, user.name);
+    return NextResponse.json({ id: user.id });
   } catch (error) {
     console.error('Create user error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not create the account' }, { status: 500 });
   }
 }

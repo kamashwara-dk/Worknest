@@ -8,7 +8,7 @@
 ## Table of Contents
 
 1. [Project Overview](#1-project-overview)
-2. [What's New in v0.3](#2-whats-new-in-v03)
+2. [What's New](#2-whats-new)
 3. [Who It's Built For](#3-who-its-built-for)
 4. [Core Modules & Features](#4-core-modules--features)
 5. [Tech Stack](#5-tech-stack)
@@ -26,7 +26,9 @@
 17. [Design System](#17-design-system)
 18. [Environment Variables](#18-environment-variables)
 19. [NPM Scripts](#19-npm-scripts)
-20. [Future Scope](#20-future-scope)
+20. [Landing Page & PWA](#20-landing-page--pwa)
+21. [Feedback](#21-feedback)
+22. [Future Scope](#22-future-scope)
 
 ---
 
@@ -37,7 +39,7 @@ WorkNest is a **unified internal productivity platform** that consolidates the t
 | Property | Value |
 |----------|-------|
 | App Name | WorkNest |
-| Version | 0.3.0 |
+| Version | 0.4.0 |
 | Type | Full-Stack Web Application |
 | Rendering | Server-Side + Client-Side (Hybrid) |
 | Deployment Target | Vercel (Edge-compatible) |
@@ -48,7 +50,19 @@ WorkNest is a **unified internal productivity platform** that consolidates the t
 
 ---
 
-## 2. What's New in v0.3
+## 2. What's New
+
+### v0.4: redesign, security fixes and four features
+- **New interface**, light first with a dark theme. The week strip (due work and absences by day) is the centre of the product.
+- **Command palette** (Ctrl+K) over tasks, documents and people.
+- **Channels**, including private ones that only managers and above can see.
+- **Member management** in Settings: invite, withdraw, change role, remove.
+- **Leave calendar** showing names and dates to everyone, and type and reason to managers only.
+- **Security:** every task, message and assignment is checked against the workspace; members can no longer read other people's leave; accounts are created from the verified session, never from what the browser sends; redirects stay on the site; API responses carry only the user fields in `src/server/selects.ts`.
+- **Tests:** Jest covers permissions and workspace isolation, Playwright covers the main journeys on desktop and phone sizes.
+- **Database settings** live in `prisma/sql/001_realtime_security_storage.sql` and must be run once per project.
+
+The rest of this section describes v0.3 and earlier.
 
 ### 1-on-1 Direct Messages
 WhatsApp-style DMs alongside the existing channel system. Any workspace member can start a private conversation with any other member. The `Conversation` model stores the pair with a unique constraint preventing duplicates. Messages are delivered in real-time via Supabase Realtime, scoped strictly to the active conversation.
@@ -120,14 +134,11 @@ Task deletion is now permission-gated. Only the **task creator** or the **worksp
 - Workspace switcher in the sidebar
 - Settings page with RBAC-gated sections
 
-### 4.2 Dashboard
-- Personalized greeting with time-aware message
-- 4 KPI cards: Open Tasks, Pending Leaves, Team Members, Completion Rate
-- Animated count-up numbers on load
-- Task completion donut chart (Recharts)
-- Recent tasks feed
-- Pinned announcements
-- Pending leave requests
+### 4.2 Dashboard ("This week")
+- Week strip: open tasks on the day they are due, with bars across the days someone is away
+- Previous and next week
+- "Needs you": leave requests to review (managers and above) and your own open tasks, soonest first
+- Latest announcements
 
 ### 4.3 Task Management
 - **Kanban Board** — 4 columns: To Do → In Progress → In Review → Done
@@ -211,7 +222,6 @@ Task deletion is now permission-gated. Only the **task creator** or the **worksp
 | Framework | Next.js (App Router) | 16.2.4 |
 | Language | TypeScript (strict mode) | ^5 |
 | Styling | Tailwind CSS v4 | ^4 |
-| Animations | Framer Motion | ^12 |
 | State (client) | Zustand | ^5 |
 | State (server) | TanStack React Query | ^5 |
 
@@ -243,7 +253,7 @@ Task deletion is now permission-gated. Only the **task creator** or the **worksp
 │                                                                 │
 │  React 19 + Next.js App Router                                  │
 │  ┌──────────────┐  ┌──────────────┐  ┌────────────────────┐    │
-│  │ Zustand      │  │ React Query  │  │ Framer Motion /    │    │
+│  │ Zustand      │  │ React Query  │  │ CSS transitions /  │    │
 │  │ workspaceStore│  │ tRPC cache  │  │ Recharts / dnd-kit │    │
 │  └──────┬───────┘  └──────┬───────┘  └────────────────────┘    │
 │         │                 │                                     │
@@ -365,8 +375,8 @@ Every workspace-scoped model (`Task`, `Channel`, `Message`, `LeaveRequest`, `Doc
 3. Server context reads the header, verifies the user is a member, and attaches `workspaceId` + `dbMembership` to the context
 4. All workspace-scoped procedures receive a guaranteed `ctx.workspaceId`
 
-### WorkspaceBootstrap Component
-A client component rendered inside the workspace layout (`/w/[slug]/layout.tsx`) that hydrates the Zustand store from server-resolved data on every page load — ensuring hard refreshes and direct URL navigation always have the correct workspace in state.
+### WorkspaceGate Component
+`src/components/layout/WorkspaceGate.tsx` puts the workspace from the URL into the store and holds the page back until it is there, so a page can never query the previous workspace.
 
 ---
 
@@ -456,16 +466,13 @@ The DM system introduces a `Conversation` model that links exactly two workspace
 | `chat.dm.send` | Send a DM (verifies participation before writing) |
 
 ### Optimistic Updates
-`MessageInput` uses TanStack React Query's `onMutate` to inject a temporary message into the store immediately. `onSuccess` replaces it with the real server response. `onError` removes it and shows a toast. Zero perceived latency.
+`src/components/chat/Thread.tsx` adds a draft message to the React Query cache, swaps it for the saved one, or removes it and gives the text back if sending fails. The cache operations are in `src/lib/messageCache.ts`.
 
-### Presence
-`usePresence(workspaceId, userId)` subscribes to a Supabase Presence channel scoped to the workspace. The full set of online user IDs is stored in `useChatStore.onlineUserIds` (a `Set<string>`). Green dots appear in the DM sidebar and the "New Chat" member picker.
+### Presence and Realtime
+`src/hooks/useWorkspaceRealtime.ts` is mounted once by the app frame. It subscribes to new messages in every channel and conversation the person can open (so unread counts work on any page), to their notifications, and to who is online. An open conversation also refreshes every five seconds, so chat works where Realtime is not switched on.
 
-### Realtime Scoping
-`useRealtimeMessages` accepts either `channelId` or `conversationId`. The Supabase filter is strictly `channelId=eq.X` or `conversationId=eq.X` — no other threads' messages leak in. Messages from the current user are skipped (already in store via optimistic update).
-
-### Infinite Scroll
-Both channel and DM message lists use `useInfiniteQuery` with cursor-based pagination. Initial load: 50 messages. Scrolling to the top triggers `fetchNextPage`. No full-list re-renders.
+### Older Messages
+Messages load 50 at a time. The list is laid out in reverse, so the browser keeps its place when older messages load above.
 
 ---
 
@@ -503,11 +510,10 @@ The Announcements page has two tabs:
 - **PostgreSQL** — Primary relational database
 - **Auth** — Email/password + Google OAuth, JWT session management
 - **Realtime** — WebSocket subscriptions on `Message` and `Notification` tables
-- **Storage** — File uploads (avatars, document attachments, chat files)
+- **Storage** — Profile photos, in the `avatars` bucket
 
 ### Upstash Redis
-- **Rate Limiting** — Sliding window on auth endpoints
-- **Caching** — Analytics query results (5-minute TTL)
+- **Rate Limiting** — Join-code attempts, five a minute per person
 
 ### Resend
 - **Invitation Email** — Sent when owner invites via email with branded template
@@ -535,13 +541,17 @@ The Announcements page has two tabs:
 - No client-side role checks are trusted — all enforced at the API layer
 
 ### Database Connection
-- `DATABASE_URL` uses Transaction pooler (port 6543) with `pgbouncer=true&connection_limit=1`
+- `DATABASE_URL` uses Transaction pooler (port 6543) with `pgbouncer=true&connection_limit=5`
 - Prevents connection exhaustion on Vercel serverless functions
 - `DIRECT_URL` uses Session mode (port 5432) for migrations only
 
 ### Data Validation
 - All API inputs validated with Zod schemas before database operations
 - No raw SQL — all queries through Prisma (parameterized, injection-safe)
+
+### Row-Level Security
+- Browsers may read only `Message` and `Notification` rows that belong to them, which Realtime needs. All other tables are closed to browsers.
+- Prisma connects as the owner of the tables, so the API is not affected.
 
 ---
 
@@ -557,34 +567,29 @@ WorkNest is built mobile-first using Tailwind CSS v4 utility classes.
 | Desktop | > 1024px | Full layout, expanded sidebar, multi-column grids |
 
 ### Key Responsive Patterns
-- **Sidebar** — Fixed on desktop, slide-in drawer on mobile (controlled by `useUIStore`)
-- **AppShell** — `lg:pl-60` / `lg:pl-16` padding adjusts for sidebar state; `p-4 sm:p-6 lg:p-8` content padding
-- **KPI Cards** — `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`
-- **Settings sections** — `flex-col sm:flex-row` for action rows that would overflow on mobile
-- **Notes header** — `flex-col sm:flex-row` with `self-start` button alignment on mobile
-- **Invite link rows** — `flex-wrap` meta badges, `truncate` on URL preview
+- **Navigation** — sidebar from 1024px; below that, a menu panel and a bar of tabs at the bottom
+- **Week strip** — seven columns from 768px, a list of days below
+- **Board** — columns side by side; they scroll sideways within the board, never the page
+- **Leave calendar** — a month grid from 640px, a list of absences below
+- **Chat** — list and conversation together from 1024px, one at a time below
 
 ---
 
 ## 17. Design System
 
-### Color Palette
-| Token | Hex | Usage |
-|-------|-----|-------|
-| Background | `#0A1828` | Page background |
-| Surface | `#0D1F35` | Card backgrounds |
-| Surface-2 | `#112540` | Elevated elements |
-| Border | `#1E3A5F` | All borders |
-| Primary | `#178582` | Turquoise — buttons, links, active states |
-| Secondary | `#BFA181` | Gold — highlights, badges |
-| Foreground | `#E8F0F8` | Primary text |
-| Muted | `#7A9BBF` | Secondary text, placeholders |
+Colours are CSS variables in `src/app/globals.css`, with a matching dark set. Components use their names (`bg-surface`, `text-ink`), never hex values.
 
-### Typography
-| Font | Role |
-|------|------|
-| **Syne** | Display / Headings (`font-syne`) |
-| **DM Sans** | Body / UI (`font-sans`) |
+| Token | Light | Dark | Use |
+|-------|-------|------|-----|
+| Page | `#F3F6F6` | `#10252D` | Page background |
+| Surface | `#FFFFFF` | `#18323C` | Panels, dialogs, fields |
+| Ink | `#0E2A33` | `#E6EFF0` | Text |
+| Line | `#D3DDDF` | `#2C4A55` | Borders |
+| Teal | `#0F6F6C` | `#58BEB6` | Actions and work that is due |
+| Marigold | `#E0A32E` | `#E9B44C` | Someone is away. Nothing else uses it |
+| Red | `#B8372B` | `#F4958B` | Urgent, late, or destructive |
+
+Headings use **Schibsted Grotesk** and everything else **Atkinson Hyperlegible Next**, both loaded with `next/font`.
 
 ---
 
@@ -597,7 +602,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 
 # Database — use Transaction pooler for runtime, Direct for migrations
-DATABASE_URL="postgresql://...?pgbouncer=true&connection_limit=1"
+DATABASE_URL="postgresql://...?pgbouncer=true&connection_limit=5"
 DIRECT_URL="postgresql://..."
 
 # App
@@ -635,39 +640,26 @@ npm run test:e2e     # Run Playwright e2e tests
 
 ## 20. Landing Page & PWA
 
-### Feedback Space
-The mock testimonials section has been replaced with a live **Feedback Space** — a chat-style widget (`src/components/landing/FeedbackSpace.tsx`) where visitors can drop thoughts about WorkNest directly on the landing page.
-
-Features:
-- Three seed messages pre-populate the chat so it never looks empty
-- Visitors enter an optional name, pick an emoji reaction, and type a message
-- Messages animate in with Framer Motion and auto-scroll to the latest
-- Emoji picker with 8 options (no external dependency)
-- Character limit (200) and "just now / Xm ago" relative timestamps
-- Fully client-side — no backend required; messages persist for the session
-
-### Developer Footer
-`src/components/landing/DeveloperFooter.tsx` replaces the generic link-grid footer with a personal credit section:
-- Profile picture (`/public/profile.png`) with a green online indicator
-- Developer name: **Kamashwara D K**
-- Role tagline and tech stack
-- GitHub and LinkedIn social links
-- WorkNest brand mark on desktop
-- Bottom bar with copyright and Sign In / Get Started links
+### Landing Page
+`src/app/(landing)/page.tsx` shows the real week strip and task board with a made-up team (`src/components/landing/sampleWeek.ts`). Approving the sample leave request draws it across the week.
 
 ### PWA (Progressive Web App)
 
-WorkNest is installable as a home-screen app on any mobile device.
+WorkNest installs as an app on phones, tablets and computers, and turns with the device.
 
-**Files added:**
+**Files:**
 
 | File | Description |
 |------|-------------|
-| `public/manifest.json` | Web App Manifest — name, icons, theme colour `#178582`, `start_url: /workspaces`, `display: standalone` |
-| `public/sw.js` | Service Worker — pre-caches landing page and static assets, serves offline fallback, skips tRPC/Supabase API calls |
-| `src/app/layout.tsx` | Registers SW via inline script, adds `apple-mobile-web-app-capable` and `theme-color` meta tags, exports `viewport` config |
+| `public/manifest.json` | Web App Manifest — name, icons, theme colour `#0F6F6C`, `start_url: /workspaces`, `display: standalone`, `orientation: any` |
+| `public/sw.js` | Service Worker — always fetches pages from the network and shows `offline.html` without a connection; never caches API calls |
+| `public/offline.html` | Offline page, in either theme; reloads when the connection returns |
+| `src/hooks/useInstall.ts` | Drives **Install the app** in the account menu; on iPhone and iPad it explains the Share menu instead |
+| `src/app/layout.tsx` | Registers SW via inline script, keeps the install prompt, matches the browser bar to the theme, exports `viewport` config |
 
-**Install steps:**
+The `short:` Tailwind variant in `globals.css` covers phones on their side. `tests/e2e/screens.ts` checks every page at ten sizes from 320 to 2560 px wide.
+
+**Install steps:** use the account menu, or:
 - **Android Chrome** — ⋮ menu → "Add to Home screen"
 - **iOS Safari** — Share (□↑) → "Add to Home Screen"
 - **Desktop Chrome/Edge** — ⊕ icon in address bar → Install
@@ -680,43 +672,9 @@ inkscape -w 512 -h 512 public/worknest-icon.svg -o public/icon-512.png
 
 ---
 
-## 21. Admin Feedback System & Auth State Fix
+## 21. Feedback
 
-### Feedback Architecture
-
-The client-side `FeedbackSpace` widget (previously on the landing page) has been replaced with a **persistent, authenticated feedback system**:
-
-| Layer | Detail |
-|-------|--------|
-| **Schema** | New `Feedback` model — `id, userId, message, emoji, createdAt`. Scoped to the authenticated user via `userId → User`. |
-| **Backend** | `feedback` tRPC router with three procedures: `submit` (any authenticated user), `list` (super admin, cursor-paginated), `delete` (super admin) |
-| **Dashboard widget** | `FeedbackWidget` component embedded in the user dashboard. Users pick an emoji, type a message (max 500 chars), and submit. Shows a success state on completion. |
-| **Admin page** | `/admin/feedback` — super admin reads all submissions with user name, email, avatar, emoji, message, and relative timestamp. Supports load-more pagination and per-item delete. |
-| **Sidebar** | "Admin Feedback" link with `ShieldCheck` icon appears in the sidebar only when `meData.isSuperAdmin === true`. |
-
-**Note on "Flask backend":** This project uses Next.js API routes + tRPC as its backend — not a separate Flask server. The feedback API is implemented as a tRPC router at `src/server/routers/feedback.ts`, served via `/api/trpc`.
-
-### Auth State Fix
-
-**Problem:** Logging in or out required a hard browser refresh to update the UI.
-
-**Root cause:** The app relied on server-side session checks (Supabase SSR) but had no client-side reactive auth state. After `signIn()` or `signOut()`, the React tree didn't know the session had changed.
-
-**Solution:**
-- `src/store/useAuthStore.ts` — Zustand store holding `{ user, loading }`. `initAuthListener()` calls `supabase.auth.onAuthStateChange()` and updates the store on every session event.
-- `src/components/providers/AuthProvider.tsx` — mounts the listener once at the root via `useEffect`. Returns the unsubscribe function on cleanup.
-- `src/app/layout.tsx` — wraps the app in `<AuthProvider>` so the listener is active on every page.
-
-Result: login/logout/token-refresh all update the UI instantly without any `router.refresh()` or hard reload.
-
-### Landing Page Cleanup
-
-| Change | Detail |
-|--------|--------|
-| **Navbar** | Removed dead anchor links (`#team`, `#pricing`) that caused auto-scroll on load. Kept only `Features` (→ `#features`) and `Login`. |
-| **Auto-scroll bug** | The `FeedbackSpace` component called `scrollIntoView()` on its `bottomRef` on mount, scrolling the page to the bottom. Fixed by removing `FeedbackSpace` from the landing page entirely. |
-| **Mock reviews** | All hardcoded seed messages (Arjun M., Divya R., Kiran S.) removed — the landing page no longer shows fake testimonials. |
-| **Developer Footer** | Redesigned to be larger and high-contrast: 128×128 profile photo with teal ring glow, 4xl/5xl name heading, tech stack badges, larger social buttons, dark `#030B14` background. |
+Anyone signed in can send feedback from the account menu (up to 500 characters). Super admins read and delete it at `/admin/feedback`, linked from the same menu. The API is `src/server/routers/feedback.ts`.
 
 ---
 
@@ -742,4 +700,4 @@ Result: login/logout/token-refresh all update the UI instantly without any `rout
 
 ---
 
-*WorkNest v0.2.0 — Built with Next.js 16, Supabase, tRPC, Prisma, and Tailwind CSS v4*
+*WorkNest v0.4.0 — Built with Next.js 16, Supabase, tRPC, Prisma, and Tailwind CSS v4*

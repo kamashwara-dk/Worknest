@@ -1,47 +1,52 @@
-// WorkNest Service Worker
-// Provides offline fallback and caches static assets for PWA installability.
+// WorkNest service worker.
+// Pages always come from the network, so a deploy is visible immediately; the cached
+// offline page is only a fallback. Hashed build files are safe to cache.
+// Bump the version whenever this file's caching rules change.
 
-const CACHE_NAME = 'worknest-v1';
-const OFFLINE_URL = '/';
-
-// Assets to pre-cache on install
-const PRECACHE_ASSETS = [
-  '/',
-  '/manifest.json',
-  '/worknest-icon.svg',
-];
+const CACHE_NAME = 'worknest-v3';
+const OFFLINE_URL = '/offline.html';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_ASSETS))
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.add(OFFLINE_URL))
   );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  // Remove old caches
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
-  // Only handle GET requests
-  if (event.request.method !== 'GET') return;
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-  // Skip tRPC and Supabase API calls — always go to network
-  const url = new URL(event.request.url);
-  if (url.pathname.startsWith('/api/') || url.hostname.includes('supabase')) return;
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_URL)));
+    return;
+  }
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).catch(() =>
-        caches.match(OFFLINE_URL)
-      );
-    })
-  );
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request).then((response) => {
+            if (response.ok) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            }
+            return response;
+          })
+      )
+    );
+  }
 });

@@ -1,12 +1,14 @@
 {
-  "name": "WorkNest — Your team's daily command center",
+  "name": "WorkNest",
   "short_name": "WorkNest",
-  "description": "Tasks, messages, leaves, and documents — unified for your entire team.",
+  "description": "Your team’s tasks, time off, chat and documents, one week at a time.",
+  "id": "/workspaces",
   "start_url": "/workspaces",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0A1828",
-  "theme_color": "#178582",
-  "orientation": "portrait-primary",
+  "background_color": "#F3F6F6",
+  "theme_color": "#0F6F6C",
+  "orientation": "any",
   "icons": [
     {
       "src": "/icon-192.png",
@@ -27,6 +29,9 @@
       "purpose": "any"
     }
   ],
-  "categories": ["productivity", "business"],
+  "categories": [
+    "productivity",
+    "business"
+  ],
   "lang": "en"
 }

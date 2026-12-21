@@ -9,6 +9,7 @@ interface NotificationState {
   markRead: (id: string) => void;
   markAllRead: () => void;
   setUnreadCount: (count: number) => void;
+  reset: () => void;
 }
 
 export const useNotificationStore = create<NotificationState>((set) => ({
@@ -37,4 +38,5 @@ export const useNotificationStore = create<NotificationState>((set) => ({
       unreadCount: 0,
     })),
   setUnreadCount: (count) => set({ unreadCount: count }),
+  reset: () => set({ notifications: [], unreadCount: 0 }),
 }));

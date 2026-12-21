@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure, workspaceManagerProcedure } from '../trpc';
 import { sendInvitationEmail } from '@/lib/resend';
+import { publicWorkspace } from '../selects';
 
 export const invitationsRouter = createTRPCRouter({
   // ── List pending invitations for the active workspace ────────────────────
@@ -15,11 +16,11 @@ export const invitationsRouter = createTRPCRouter({
 
   // ── Send an invitation email ─────────────────────────────────────────────
   send: workspaceManagerProcedure
-    .input(z.object({ email: z.string().email() }))
+    .input(z.object({ email: z.string().trim().toLowerCase().email() }))
     .mutation(async ({ ctx, input }) => {
       // Check if already a member
-      const existingUser = await ctx.prisma.user.findUnique({
-        where: { email: input.email },
+      const existingUser = await ctx.prisma.user.findFirst({
+        where: { email: { equals: input.email, mode: 'insensitive' } },
       });
       if (existingUser) {
         const alreadyMember = await ctx.prisma.membership.findUnique({
@@ -47,6 +48,8 @@ export const invitationsRouter = createTRPCRouter({
         },
         update: {
           status: 'PENDING',
+          // A fresh token means a previously revoked link stays dead.
+          token: crypto.randomUUID(),
           expiresAt,
           invitedById: ctx.dbUser.id,
         },
@@ -56,17 +59,17 @@ export const invitationsRouter = createTRPCRouter({
           invitedById: ctx.dbUser.id,
           expiresAt,
         },
-        include: { workspace: true },
+        include: { workspace: { select: publicWorkspace } },
       });
 
-      // Send email (non-blocking)
+      // Awaited: serverless functions may stop as soon as the response is sent.
       const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
-      sendInvitationEmail(
+      await sendInvitationEmail(
         input.email,
         ctx.dbUser.name,
         invitation.workspace.name,
         `${appUrl}/invite/${invitation.token}`
-      ).catch(console.error);
+      );
 
       return invitation;
     }),
@@ -117,7 +120,7 @@ export const invitationsRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const invitation = await ctx.prisma.invitation.findUnique({
         where: { token: input.token },
-        include: { workspace: true },
+        include: { workspace: { select: publicWorkspace } },
       });
 
       if (!invitation) throw new TRPCError({ code: 'NOT_FOUND' });
@@ -134,7 +137,7 @@ export const invitationsRouter = createTRPCRouter({
         });
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Invitation has expired' });
       }
-      if (invitation.email !== ctx.dbUser!.email) {
+      if (invitation.email.toLowerCase() !== ctx.dbUser!.email.toLowerCase()) {
         throw new TRPCError({
           code: 'FORBIDDEN',
           message: 'This invitation was sent to a different email address',

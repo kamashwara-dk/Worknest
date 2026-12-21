@@ -15,6 +15,15 @@ const ADMIN_SUPABASE_ID = '1248ebf0-1bbc-43cc-a313-886496c2ccef';
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function main() {
+  // This script deletes every row in the database it points at.
+  const host = new URL(process.env.DATABASE_URL ?? 'postgres://unset').host;
+  if (process.env.CONFIRM_WIPE_DATABASE !== host) {
+    throw new Error(
+      `Refusing to run: this deletes ALL data on ${host}. ` +
+        `Set CONFIRM_WIPE_DATABASE=${host} to continue.`
+    );
+  }
+
   console.log('🧹 Clearing all existing data...');
 
   await prisma.notification.deleteMany();

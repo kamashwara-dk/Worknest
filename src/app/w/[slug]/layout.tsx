@@ -1,11 +1,8 @@
-import { Sidebar } from '@/components/layout/Sidebar';
-import { Topbar } from '@/components/layout/Topbar';
-import { NotificationPanel } from '@/components/layout/NotificationPanel';
-import { AppShell } from '@/components/layout/AppShell';
-import { WorkspaceBootstrap } from '@/components/layout/WorkspaceBootstrap';
+import { redirect } from 'next/navigation';
+import { AppFrame } from '@/components/layout/AppFrame';
+import { WorkspaceGate } from '@/components/layout/WorkspaceGate';
 import { createClient } from '@/lib/supabase/server';
 import { prisma } from '@/lib/prisma';
-import { redirect } from 'next/navigation';
 
 export default async function WorkspaceLayout({
   children,
@@ -20,31 +17,18 @@ export default async function WorkspaceLayout({
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
-  // Verify the workspace exists and the user is a member
-  const workspace = await prisma.workspace.findUnique({ where: { slug } });
-  if (!workspace) redirect('/workspaces');
-
-  const dbUser = await prisma.user.findUnique({ where: { supabaseId: user.id } });
-  if (!dbUser) redirect('/workspaces');
-
-  const membership = await prisma.membership.findUnique({
-    where: { userId_workspaceId: { userId: dbUser.id, workspaceId: workspace.id } },
+  const membership = await prisma.membership.findFirst({
+    where: { user: { supabaseId: user.id }, workspace: { slug } },
+    select: { role: true, workspace: { select: { id: true, slug: true, name: true } } },
   });
   if (!membership) redirect('/workspaces');
 
+  const { workspace, role } = membership;
   return (
-    <div className="min-h-screen bg-[#0A1828]">
-      {/* Hydrates the Zustand workspace store on the client */}
-      <WorkspaceBootstrap
-        workspaceId={workspace.id}
-        workspaceSlug={workspace.slug}
-        workspaceName={workspace.name}
-        role={membership.role}
-      />
-      <Sidebar />
-      <Topbar />
-      <NotificationPanel />
-      <AppShell>{children}</AppShell>
-    </div>
+    <AppFrame>
+      <WorkspaceGate id={workspace.id} slug={workspace.slug} name={workspace.name} role={role}>
+        {children}
+      </WorkspaceGate>
+    </AppFrame>
   );
 }

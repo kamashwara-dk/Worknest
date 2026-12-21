@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { createTRPCRouter, protectedProcedure, workspaceProcedure, workspaceAdminProcedure } from '../trpc';
+import { createTRPCRouter, protectedProcedure, workspaceProcedure } from '../trpc';
+import { memberProfile } from '../selects';
+
+// Links are rendered as anchors, so anything but http(s) would allow script injection.
+const webUrl = z
+  .string()
+  .url()
+  .refine((v) => /^https?:\/\//i.test(v), 'Must start with http:// or https://')
+  .or(z.literal(''))
+  .optional();
 
 export const usersRouter = createTRPCRouter({
   // Current user profile — no workspace scope needed
@@ -46,59 +55,39 @@ export const usersRouter = createTRPCRouter({
               }
             : {}),
         },
-        include: { user: true },
+        include: { user: { select: memberProfile } },
         orderBy: { user: { name: 'asc' } },
       });
 
-      return memberships.map((m) => ({ ...m.user, workspaceRole: m.role }));
+      return memberships.map((m) => ({ ...m.user, workspaceRole: m.role, memberSince: m.joinedAt }));
     }),
 
   updateProfile: protectedProcedure
     .input(
       z.object({
         name: z.string().min(1).max(100).optional(),
-        avatar: z.string().url().optional().or(z.literal('')),
+        avatar: webUrl,
         designation: z.string().max(100).optional(),
         department: z.string().max(100).optional(),
         phone: z.string().max(20).optional(),
         bio: z.string().max(300).optional(),
-        linkedinUrl: z.string().url().optional().or(z.literal('')),
-        twitterUrl: z.string().url().optional().or(z.literal('')),
-        githubUrl: z.string().url().optional().or(z.literal('')),
-        websiteUrl: z.string().url().optional().or(z.literal('')),
+        linkedinUrl: webUrl,
+        twitterUrl: webUrl,
+        githubUrl: webUrl,
+        websiteUrl: webUrl,
       })
     )
     .mutation(async ({ ctx, input }) => {
       const data = {
         ...input,
-        linkedinUrl: input.linkedinUrl || null,
-        twitterUrl: input.twitterUrl || null,
-        githubUrl: input.githubUrl || null,
-        websiteUrl: input.websiteUrl || null,
+        // An omitted link is left alone; an empty one is cleared.
+        linkedinUrl: input.linkedinUrl === '' ? null : input.linkedinUrl,
+        twitterUrl: input.twitterUrl === '' ? null : input.twitterUrl,
+        githubUrl: input.githubUrl === '' ? null : input.githubUrl,
+        websiteUrl: input.websiteUrl === '' ? null : input.websiteUrl,
         avatar: input.avatar || undefined,
       };
-      return ctx.prisma.user.update({ where: { id: ctx.dbUser!.id }, data });
+      return ctx.prisma.user.update({ where: { id: ctx.dbUser!.id }, data, select: memberProfile });
     }),
 
-  // Deactivate/activate are now workspace-admin actions
-  deactivate: workspaceAdminProcedure
-    .input(z.object({ userId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      if (input.userId === ctx.dbUser.id) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cannot deactivate yourself' });
-      }
-      return ctx.prisma.user.update({
-        where: { id: input.userId },
-        data: { isActive: false },
-      });
-    }),
-
-  activate: workspaceAdminProcedure
-    .input(z.object({ userId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      return ctx.prisma.user.update({
-        where: { id: input.userId },
-        data: { isActive: true },
-      });
-    }),
 });

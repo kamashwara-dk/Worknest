@@ -127,6 +127,7 @@ model Membership {
   joinedAt    DateTime      @default(now())
 
   @@unique([userId, workspaceId])
+  @@index([workspaceId])
 }
 
 enum WorkspaceRole {
@@ -175,6 +176,8 @@ model Note {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 // ─── Feedback (authenticated users, read by super admin) ─────────────────────
@@ -224,6 +227,9 @@ model Task {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([workspaceId, dueDate])
+  @@index([assigneeId])
 }
 
 enum TaskStatus {
@@ -258,6 +264,8 @@ model LeaveRequest {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([workspaceId, startDate])
 }
 
 enum LeaveType {
@@ -293,6 +301,9 @@ model Message {
 
   createdAt DateTime  @default(now())
   editedAt  DateTime?
+
+  @@index([channelId, createdAt])
+  @@index([conversationId, createdAt])
 }
 
 enum MessageType {
@@ -350,6 +361,8 @@ model Document {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([workspaceId, updatedAt])
 }
 
 // ─── Announcement ────────────────────────────────────────────────────────────
@@ -366,6 +379,8 @@ model Announcement {
   expiresAt   DateTime?
 
   createdAt DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
 }
 
 // ─── Notification ────────────────────────────────────────────────────────────
@@ -383,4 +398,6 @@ model Notification {
   link        String?
 
   createdAt DateTime @default(now())
+
+  @@index([userId, workspaceId, createdAt])
 }

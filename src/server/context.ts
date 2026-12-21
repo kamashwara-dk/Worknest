@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 import { prisma } from '@/lib/prisma';
 import type { User, Membership } from '@prisma/client';
 
+export type ActiveMembership = Membership & { workspace: { slug: string; name: string } };
+
 export async function createContext(req?: NextRequest) {
   const supabase = await createClient();
   const {
@@ -10,26 +12,23 @@ export async function createContext(req?: NextRequest) {
   } = await supabase.auth.getUser();
 
   let dbUser: User | null = null;
-  let dbMembership: Membership | null = null;
+  let dbMembership: ActiveMembership | null = null;
   let workspaceId: string | null = null;
 
   if (user) {
-    dbUser = await prisma.user.findUnique({
-      where: { supabaseId: user.id },
-    });
-
-    // Resolve active workspace from the request header sent by the tRPC client
+    // Resolve active workspace from the request header sent by the tRPC client.
+    // Looked up together, because this runs before every API call.
     const wsId = req?.headers.get('x-workspace-id') ?? null;
-    if (wsId && dbUser) {
-      dbMembership = await prisma.membership.findUnique({
-        where: {
-          userId_workspaceId: { userId: dbUser.id, workspaceId: wsId },
-        },
-      });
-      if (dbMembership) {
-        workspaceId = wsId;
-      }
-    }
+    [dbUser, dbMembership] = await Promise.all([
+      prisma.user.findUnique({ where: { supabaseId: user.id } }),
+      wsId
+        ? prisma.membership.findFirst({
+            where: { workspaceId: wsId, user: { supabaseId: user.id } },
+            include: { workspace: { select: { slug: true, name: true } } },
+          })
+        : null,
+    ]);
+    if (dbMembership) workspaceId = wsId;
   }
 
   return {

@@ -1,37 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { prisma } from '@/lib/prisma';
+import { provisionUser } from '@/server/provisionUser';
+import { sendWelcomeEmail } from '@/lib/resend';
+import { NEXT_COOKIE, safeNext } from '@/lib/safeNext';
+
+function readCookie(request: NextRequest) {
+  const raw = request.cookies.get(NEXT_COOKIE)?.value;
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
-  const next = searchParams.get('next') ?? '/dashboard';
+  const next = safeNext(searchParams.get('next') ?? readCookie(request));
 
   if (code) {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error && data.user) {
-      // Ensure user exists in DB
-      const existing = await prisma.user.findUnique({
-        where: { supabaseId: data.user.id },
-      });
+      const { user, created } = await provisionUser(data.user);
+      if (created) await sendWelcomeEmail(user.email, user.name);
 
-      if (!existing) {
-        const name = data.user.user_metadata?.full_name ?? data.user.email?.split('@')[0] ?? 'User';
-        await prisma.user.create({
-          data: {
-            supabaseId: data.user.id,
-            email: data.user.email!,
-            name,
-            avatar: data.user.user_metadata?.avatar_url ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=178582&color=fff&size=128`,
-          },
-        });
-      }
-
-      return NextResponse.redirect(`${origin}${next}`);
+      const response = NextResponse.redirect(new URL(next, origin));
+      response.cookies.delete(NEXT_COOKIE);
+      return response;
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
+  return NextResponse.redirect(new URL('/login?error=auth_callback_failed', origin));
 }

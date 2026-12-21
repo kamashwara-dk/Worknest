@@ -1,183 +1,90 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
+import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import {
-  Bold, Italic, List, ListOrdered, Code, Quote,
-  Heading1, Heading2, Heading3, Minus, Undo, Redo
+  Bold, Code, Heading1, Heading2, Heading3, Italic, List, ListOrdered, Minus, Redo, TextQuote, Undo,
 } from 'lucide-react';
+import { IconButton } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
 
-interface DocumentEditorProps {
-  content: string;
-  onChange: (content: string) => void;
-  placeholder?: string;
-}
+function Toolbar({ editor }: { editor: Editor }) {
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: e }) => ({
+      bold: e.isActive('bold'),
+      italic: e.isActive('italic'),
+      h1: e.isActive('heading', { level: 1 }),
+      h2: e.isActive('heading', { level: 2 }),
+      h3: e.isActive('heading', { level: 3 }),
+      bullets: e.isActive('bulletList'),
+      numbers: e.isActive('orderedList'),
+      quote: e.isActive('blockquote'),
+      code: e.isActive('codeBlock'),
+      canUndo: e.can().undo(),
+      canRedo: e.can().redo(),
+    }),
+  });
+  const run = () => editor.chain().focus();
 
-function ToolbarButton({
-  onClick,
-  active,
-  disabled,
-  children,
-  title,
-}: {
-  onClick: () => void;
-  active?: boolean;
-  disabled?: boolean;
-  children: React.ReactNode;
-  title: string;
-}) {
+  const buttons = [
+    { label: 'Large heading', icon: Heading1, active: state.h1, act: () => run().toggleHeading({ level: 1 }).run() },
+    { label: 'Medium heading', icon: Heading2, active: state.h2, act: () => run().toggleHeading({ level: 2 }).run() },
+    { label: 'Small heading', icon: Heading3, active: state.h3, act: () => run().toggleHeading({ level: 3 }).run() },
+    { label: 'Bold', icon: Bold, active: state.bold, act: () => run().toggleBold().run() },
+    { label: 'Italic', icon: Italic, active: state.italic, act: () => run().toggleItalic().run() },
+    { label: 'Bulleted list', icon: List, active: state.bullets, act: () => run().toggleBulletList().run() },
+    { label: 'Numbered list', icon: ListOrdered, active: state.numbers, act: () => run().toggleOrderedList().run() },
+    { label: 'Quote', icon: TextQuote, active: state.quote, act: () => run().toggleBlockquote().run() },
+    { label: 'Code block', icon: Code, active: state.code, act: () => run().toggleCodeBlock().run() },
+    { label: 'Divider', icon: Minus, act: () => run().setHorizontalRule().run() },
+    { label: 'Undo', icon: Undo, disabled: !state.canUndo, act: () => run().undo().run() },
+    { label: 'Redo', icon: Redo, disabled: !state.canRedo, act: () => run().redo().run() },
+  ];
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      className={cn(
-        'p-1.5 rounded-md transition-colors text-sm',
-        active
-          ? 'bg-primary/20 text-primary'
-          : 'text-zinc-400 hover:text-white hover:bg-white/5',
-        disabled && 'opacity-30 cursor-not-allowed'
-      )}
-    >
-      {children}
-    </button>
+    <div role="group" aria-label="Formatting" className="sticky top-14 z-10 short:top-12 mb-5 flex gap-0.5 overflow-x-auto border-y border-line bg-page py-1">
+      {buttons.map(({ label, icon: Icon, active, disabled, act }) => (
+        <IconButton
+          key={label}
+          label={label}
+          size="icon-sm"
+          disabled={disabled}
+          aria-pressed={active}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={act}
+          className={cn(active && 'bg-teal-wash text-ink')}
+        >
+          <Icon size={17} />
+        </IconButton>
+      ))}
+    </div>
   );
 }
 
-export function DocumentEditor({ content, onChange, placeholder }: DocumentEditorProps) {
+/** `content` is only the starting point; the editor owns the text after that. */
+export function DocumentEditor({
+  content, editable, onChange,
+}: {
+  content: string;
+  editable: boolean;
+  onChange: (html: string) => void;
+}) {
   const editor = useEditor({
-    extensions: [
-      StarterKit,
-      Placeholder.configure({
-        placeholder: placeholder ?? 'Start writing...',
-      }),
-    ],
+    immediatelyRender: false,
+    editable,
+    extensions: [StarterKit, Placeholder.configure({ placeholder: 'Start writing' })],
     content,
-    onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
-    },
-    editorProps: {
-      attributes: {
-        class: 'ProseMirror focus:outline-none',
-      },
-    },
+    onUpdate: ({ editor: e }) => onChange(e.getHTML()),
+    editorProps: { attributes: { 'aria-label': 'Document text' } },
   });
 
-  useEffect(() => {
-    if (editor && content !== editor.getHTML()) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (editor.commands as any).setContent(content);
-    }
-  }, [content, editor]);
-
   if (!editor) return null;
-
   return (
-    <div className="flex flex-col h-full">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-0.5 p-2 border-b border-border bg-surface sticky top-0 z-10">
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleBold().run()}
-          active={editor.isActive('bold')}
-          title="Bold"
-        >
-          <Bold size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-          active={editor.isActive('italic')}
-          title="Italic"
-        >
-          <Italic size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleCode().run()}
-          active={editor.isActive('code')}
-          title="Inline code"
-        >
-          <Code size={14} />
-        </ToolbarButton>
-
-        <div className="w-px h-5 bg-border mx-1" />
-
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-          active={editor.isActive('heading', { level: 1 })}
-          title="Heading 1"
-        >
-          <Heading1 size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-          active={editor.isActive('heading', { level: 2 })}
-          title="Heading 2"
-        >
-          <Heading2 size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-          active={editor.isActive('heading', { level: 3 })}
-          title="Heading 3"
-        >
-          <Heading3 size={14} />
-        </ToolbarButton>
-
-        <div className="w-px h-5 bg-border mx-1" />
-
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-          active={editor.isActive('bulletList')}
-          title="Bullet list"
-        >
-          <List size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-          active={editor.isActive('orderedList')}
-          title="Ordered list"
-        >
-          <ListOrdered size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
-          active={editor.isActive('blockquote')}
-          title="Blockquote"
-        >
-          <Quote size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().setHorizontalRule().run()}
-          title="Horizontal rule"
-        >
-          <Minus size={14} />
-        </ToolbarButton>
-
-        <div className="w-px h-5 bg-border mx-1" />
-
-        <ToolbarButton
-          onClick={() => editor.chain().focus().undo().run()}
-          disabled={!editor.can().undo()}
-          title="Undo"
-        >
-          <Undo size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().redo().run()}
-          disabled={!editor.can().redo()}
-          title="Redo"
-        >
-          <Redo size={14} />
-        </ToolbarButton>
-      </div>
-
-      {/* Editor content */}
-      <div className="flex-1 overflow-y-auto p-6">
-        <EditorContent editor={editor} />
-      </div>
-    </div>
+    <>
+      {editable && <Toolbar editor={editor} />}
+      <EditorContent editor={editor} />
+    </>
   );
 }

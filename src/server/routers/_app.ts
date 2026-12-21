@@ -11,6 +11,7 @@ import { workspacesRouter } from './workspaces';
 import { invitationsRouter } from './invitations';
 import { notesRouter } from './notes';
 import { feedbackRouter } from './feedback';
+import { searchRouter } from './search';
 
 export const appRouter = createTRPCRouter({
   tasks: tasksRouter,
@@ -25,6 +26,7 @@ export const appRouter = createTRPCRouter({
   invitations: invitationsRouter,
   notes: notesRouter,
   feedback: feedbackRouter,
+  search: searchRouter,
 });
 
 export type AppRouter = typeof appRouter;

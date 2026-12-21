@@ -7,8 +7,17 @@
  */
 const CHARSET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
+/** Unbiased random index from the platform's secure generator. */
+function randomIndex(max: number): number {
+  const limit = 256 - (256 % max);
+  const byte = new Uint8Array(1);
+  do crypto.getRandomValues(byte);
+  while (byte[0] >= limit);
+  return byte[0] % max;
+}
+
 export function generateJoinCode(): string {
-  const pick = () => CHARSET[Math.floor(Math.random() * CHARSET.length)];
+  const pick = () => CHARSET[randomIndex(CHARSET.length)];
   return `${pick()}${pick()}${pick()}-${pick()}${pick()}${pick()}`;
 }
 
