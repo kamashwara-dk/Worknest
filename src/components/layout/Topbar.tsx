@@ -1,125 +1,105 @@
 'use client';
 
-import { useEffect } from 'react';
-import { Bell, Menu, Search, LogOut, User } from 'lucide-react';
-import { useUIStore } from '@/store/useUIStore';
-import { useNotificationStore } from '@/store/useNotificationStore';
-import { trpc } from '@/lib/trpc/client';
-import { createClient } from '@/lib/supabase/client';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
-import { motion } from 'framer-motion';
-import Link from 'next/link';
-import { useNotificationsRealtime } from '@/hooks/useNotifications';
+import { Bell, Inbox, LogOut, Menu as MenuIcon, MessageCircleQuestion, Moon, Search, Sun, UserRound } from 'lucide-react';
+import { Avatar } from '@/components/ui/Avatar';
+import { Count } from '@/components/ui/Badge';
+import { IconButton } from '@/components/ui/Button';
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu';
+import { useSignOut } from '@/hooks/useSignOut';
+import { useTheme } from '@/hooks/useTheme';
+import { trpc } from '@/lib/trpc/client';
+import { useNotificationStore } from '@/store/useNotificationStore';
+import { useUIStore } from '@/store/useUIStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import { FeedbackDialog } from './FeedbackDialog';
 
 export function Topbar() {
-  const { setSidebarOpen, setNotificationPanelOpen, setCommandPaletteOpen, sidebarCollapsed } = useUIStore();
-  const { unreadCount, setNotifications, setUnreadCount } = useNotificationStore();
   const router = useRouter();
+  const signOut = useSignOut();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const { theme, toggleTheme } = useTheme();
+  const workspaceId = useWorkspaceStore((s) => s.workspaceId);
+  const { setNavOpen, setNotificationPanelOpen, setCommandPaletteOpen } = useUIStore();
+  const { unreadCount, setNotifications, setUnreadCount } = useNotificationStore();
 
-  const { data: notifData } = trpc.notifications.list.useQuery({ limit: 20 });
-  const { data: meData } = trpc.users.me.useQuery();
-
-  useNotificationsRealtime(meData?.id ?? null);
-
-  useEffect(() => {
-    if (notifData) {
-      setNotifications(notifData.notifications as Parameters<typeof setNotifications>[0]);
-      setUnreadCount(notifData.unreadCount);
-    }
-  }, [notifData, setNotifications, setUnreadCount]);
+  const { data: me } = trpc.users.me.useQuery();
+  const { data: notifications } = trpc.notifications.list.useQuery({ limit: 30 }, { enabled: !!workspaceId });
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+    if (!notifications) return;
+    setNotifications(notifications.notifications);
+    setUnreadCount(notifications.unreadCount);
+  }, [notifications, setNotifications, setUnreadCount]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandPaletteOpen(true);
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [setCommandPaletteOpen]);
 
-  const handleLogout = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    toast.success('Signed out successfully');
-    router.push('/login');
-    router.refresh();
-  };
-
-  const leftOffset = sidebarCollapsed ? 'lg:left-16' : 'lg:left-60';
-
   return (
-    <header className={`fixed top-0 right-0 left-0 ${leftOffset} z-30 h-14 bg-[#0D1F35]/95 backdrop-blur-xl border-b border-[#1E3A5F] flex items-center px-4 gap-3 transition-all duration-300`}>
-      {/* Mobile hamburger */}
-      <button className="lg:hidden text-[#7A9BBF] hover:text-[#E8F0F8] transition-colors" onClick={() => setSidebarOpen(true)} aria-label="Open menu">
-        <Menu size={20} />
-      </button>
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-page px-4 lg:px-8">
+      <IconButton label="Open menu" className="-ml-2 lg:hidden" onClick={() => setNavOpen(true)}>
+        <MenuIcon size={20} />
+      </IconButton>
 
-      {/* Search bar */}
-      <button
-        onClick={() => setCommandPaletteOpen(true)}
-        className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#112540] border border-[#1E3A5F] text-[#7A9BBF] hover:text-[#E8F0F8] hover:border-[#178582]/50 transition-all duration-200 text-sm flex-1 max-w-xs"
-      >
-        <Search size={14} />
-        <span>Search...</span>
-        <kbd className="ml-auto text-xs bg-[#152B4A] px-1.5 py-0.5 rounded border border-[#1E3A5F] hidden sm:block">⌘K</kbd>
-      </button>
-
-      <div className="flex-1" />
-
-      {/* Notification bell */}
-      <motion.button
-        whileTap={{ scale: 0.95 }}
-        onClick={() => setNotificationPanelOpen(true)}
-        className="relative p-2 text-[#7A9BBF] hover:text-[#E8F0F8] transition-colors rounded-lg hover:bg-[#178582]/10"
-        aria-label="Notifications"
-      >
-        <Bell size={18} />
-        {unreadCount > 0 && (
-          <motion.span
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 rounded-full bg-[#178582] text-white text-[10px] flex items-center justify-center font-medium px-0.5"
-          >
-            {unreadCount > 99 ? '99+' : unreadCount}
-          </motion.span>
-        )}
-      </motion.button>
-
-      {/* User dropdown */}
-      <div className="relative group">
-        <button className="flex items-center gap-2 p-1 rounded-lg hover:bg-[#178582]/10 transition-colors">
-          <img
-            src={meData?.avatar ?? `https://ui-avatars.com/api/?name=${encodeURIComponent(meData?.name ?? 'User')}&background=178582&color=fff&size=32`}
-            alt={meData?.name ?? 'User'}
-            className="w-7 h-7 rounded-full object-cover ring-2 ring-transparent group-hover:ring-[#178582]/50 transition-all"
-          />
+      {workspaceId && (
+        <button
+          type="button"
+          onClick={() => setCommandPaletteOpen(true)}
+          className="flex h-9 w-full max-w-80 items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-ink-soft hover:border-ink-soft"
+        >
+          <Search size={16} aria-hidden />
+          <span className="flex-1 truncate text-left">Search or jump to</span>
+          <kbd className="hidden font-sans text-sm sm:inline">Ctrl K</kbd>
         </button>
+      )}
 
-        <div className="absolute right-0 top-full mt-2 w-52 bg-[#112540] border border-[#1E3A5F] rounded-xl shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-          <div className="p-3 border-b border-[#1E3A5F]">
-            <p className="text-sm font-semibold text-[#E8F0F8] truncate">{meData?.name ?? 'Loading...'}</p>
-            <p className="text-xs text-[#7A9BBF] truncate">{meData?.email}</p>
-            {meData?.role && (
-              <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded-full bg-[#178582]/10 text-[#178582] border border-[#178582]/20">
-                {meData.role}
-              </span>
+      <div className="ml-auto flex items-center gap-1">
+        {workspaceId && (
+          <span className="relative">
+            <IconButton
+              label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+              onClick={() => setNotificationPanelOpen(true)}
+            >
+              <Bell size={20} />
+            </IconButton>
+            <Count value={unreadCount} className="pointer-events-none absolute -top-0.5 -right-0.5" />
+          </span>
+        )}
+
+        <Menu>
+          <MenuTrigger aria-label="Your account" className="grid size-10 place-items-center rounded-md hover:bg-sunken">
+            <Avatar name={me?.name ?? ''} src={me?.avatar} />
+          </MenuTrigger>
+          <MenuContent align="end" className="w-64">
+            <div className="px-2.5 py-2">
+              <p className="truncate font-semibold">{me?.name}</p>
+              <p className="truncate text-sm text-ink-soft">{me?.email}</p>
+            </div>
+            <MenuSeparator />
+            <MenuItem onSelect={() => router.push('/profile')}><UserRound size={16} aria-hidden /> My profile</MenuItem>
+            <MenuItem onSelect={(e) => { e.preventDefault(); toggleTheme(); }}>
+              {theme === 'dark' ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />}
+              {theme === 'dark' ? 'Use light theme' : 'Use dark theme'}
+            </MenuItem>
+            <MenuItem onSelect={() => setFeedbackOpen(true)}><MessageCircleQuestion size={16} aria-hidden /> Send feedback</MenuItem>
+            {me?.isSuperAdmin && (
+              <MenuItem onSelect={() => router.push('/admin/feedback')}><Inbox size={16} aria-hidden /> Read feedback</MenuItem>
             )}
-          </div>
-          <div className="p-1">
-            <Link href="/profile" className="flex items-center gap-2 px-3 py-2 text-sm text-[#B8D0E8] hover:text-[#E8F0F8] hover:bg-[#178582]/10 rounded-lg transition-colors">
-              <User size={14} />
-              Profile
-            </Link>
-            <button onClick={handleLogout} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-400 hover:text-red-300 hover:bg-red-400/5 rounded-lg transition-colors">
-              <LogOut size={14} />
-              Sign out
-            </button>
-          </div>
-        </div>
+            <MenuSeparator />
+            <MenuItem onSelect={() => void signOut()}><LogOut size={16} aria-hidden /> Sign out</MenuItem>
+          </MenuContent>
+        </Menu>
       </div>
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
     </header>
   );
 }
