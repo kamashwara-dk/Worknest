@@ -61,7 +61,7 @@ export default function AnnouncementsPage() {
       );
     }
     return (
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="divide-y divide-line rounded-lg border border-line bg-surface px-5 shadow-card">
         {query.data.map((item) => (
           <li key={item.id} className="flex gap-4 py-5">
             <article className="min-w-0 flex-1">

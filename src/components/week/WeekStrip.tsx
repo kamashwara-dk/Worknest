@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Avatar } from '@/components/ui/Avatar';
 import { addDays, cn, dayKey, formatDay } from '@/lib/utils';
 
 export interface WeekTask {
@@ -6,6 +7,7 @@ export interface WeekTask {
   title: string;
   dueDate: Date;
   urgent?: boolean;
+  assignee?: { name: string; avatar?: string | null } | null;
   href?: string;
 }
 
@@ -43,17 +45,25 @@ export function placeAbsences(absences: WeekAbsence[], weekStart: Date): Placed[
 
 function TaskLine({ task }: { task: WeekTask }) {
   const className = cn(
-    'block border-l-[3px] py-0.5 pl-2 text-[0.9375rem] leading-snug break-words',
-    task.urgent ? 'border-red' : 'border-teal'
+    'flex items-start gap-2 rounded-md px-2 py-1.5 text-[0.9375rem] leading-snug md:max-xl:flex-col md:max-xl:gap-1.5',
+    task.urgent ? 'bg-red-wash' : 'bg-teal-wash'
   );
   const content = (
     <>
-      {task.urgent && <span className="sr-only">Urgent: </span>}
-      {task.title}
+      <span className="max-w-full min-w-0 flex-1 break-words hyphens-auto">
+        {task.urgent && <span className="font-semibold text-red">Urgent: </span>}
+        {task.title}
+      </span>
+      {task.assignee && (
+        <span title={task.assignee.name}>
+          <Avatar name={task.assignee.name} src={task.assignee.avatar} size="xs" />
+          <span className="sr-only">, {task.assignee.name}</span>
+        </span>
+      )}
     </>
   );
   return task.href ? (
-    <Link href={task.href} className={cn(className, 'hover:underline')}>{content}</Link>
+    <Link href={task.href} className={cn(className, 'transition-shadow hover:shadow-lift')}>{content}</Link>
   ) : (
     <span className={className}>{content}</span>
   );
@@ -90,7 +100,7 @@ export function WeekStrip({
   };
 
   return (
-    <div className={cn('overflow-hidden rounded-lg border border-line bg-surface', className)}>
+    <div className={cn('overflow-hidden rounded-lg border border-line bg-surface text-ink shadow-lift', className)}>
       {/* Wide: one grid, so absence bars line up with the days they cover. Weekends are narrower. */}
       <div
         className="hidden md:grid"
@@ -101,11 +111,11 @@ export function WeekStrip({
           return (
             <div
               key={dayKey(day)}
-              className={cn('border-line px-3 pt-3 pb-2', i > 0 && 'border-l', i > 4 && 'bg-page px-1.5 xl:px-3')}
+              className={cn('border-line px-3 pt-3 pb-2', i > 0 && 'border-l', i > 4 && 'bg-page px-1.5 xl:px-3', isToday && 'bg-teal text-on-teal')}
               style={{ gridColumn: i + 1, gridRow: 1 }}
             >
-              <p className={cn('flex items-baseline gap-1.5', isToday ? 'font-bold text-teal' : 'text-ink-soft')}>
-                <span className="font-display text-xl font-bold text-ink tabular-nums">{day.getUTCDate()}</span>
+              <p className={cn('flex items-baseline gap-1.5 max-xl:gap-1 max-xl:text-sm', isToday ? 'font-bold' : 'text-ink-soft')}>
+                <span className={cn('font-display text-xl font-bold tabular-nums xl:text-2xl', !isToday && 'text-ink')}>{day.getUTCDate()}</span>
                 {isToday ? 'Today' : formatDay(day, { weekday: 'short' })}
               </p>
             </div>
@@ -141,7 +151,7 @@ export function WeekStrip({
           return (
             <div
               key={`tasks-${dayKey(day)}`}
-              className={cn('min-h-28 space-y-2 border-line px-3 pt-2 pb-4', i > 0 && 'border-l', i > 4 && 'bg-page')}
+              className={cn('min-h-36 space-y-1.5 border-line px-1.5 pt-2 pb-3', i > 0 && 'border-l', i > 4 && 'bg-page')}
               style={{ gridColumn: i + 1, gridRow: laneCount + 2 }}
             >
               {due.slice(0, MAX_TASKS).map((task) => <TaskLine key={task.id} task={task} />)}
@@ -159,12 +169,12 @@ export function WeekStrip({
           const isToday = dayKey(day) === todayKey;
           if (i > 4 && !isToday && due.length === 0 && away.length === 0) return null;
           return (
-            <li key={dayKey(day)} className="flex gap-3 px-4 py-3">
+            <li key={dayKey(day)} className={cn('flex gap-3 px-4 py-3', isToday && 'border-l-4 border-l-teal pl-3')}>
               <p className={cn('w-14 shrink-0 text-sm', isToday ? 'font-bold text-teal' : 'text-ink-soft')}>
                 <span className="block font-display text-xl leading-tight font-bold text-ink tabular-nums">{day.getUTCDate()}</span>
                 {isToday ? 'Today' : formatDay(day, { weekday: 'short' })}
               </p>
-              <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+              <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
                 {away.length > 0 && (
                   <p className="rounded-md border border-marigold bg-marigold-wash px-2.5 py-1 text-sm font-semibold text-on-marigold">
                     {away.map((p) => p.name).join(', ')} away

@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Board } from '@/components/tasks/Board';
+import { QuickAdd } from '@/components/tasks/QuickAdd';
 import { TaskDialog } from '@/components/tasks/TaskDialog';
 import { Avatar } from '@/components/ui/Avatar';
 import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
@@ -69,6 +70,7 @@ export default function TasksPage() {
     },
     onSettled: () => {
       void utils.tasks.invalidate();
+      void utils.plan.invalidate();
       void utils.analytics.invalidate();
     },
   });
@@ -92,6 +94,8 @@ export default function TasksPage() {
           </>
         }
       />
+
+      <QuickAdd className="mb-3" />
 
       <div className="mb-5 flex flex-wrap gap-2">
         <SearchInput label="Search tasks" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-52 flex-1 sm:max-w-72" />

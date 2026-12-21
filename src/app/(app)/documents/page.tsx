@@ -63,11 +63,11 @@ export default function DocumentsPage() {
           {visible.length === 0 ? (
             <EmptyState title="No documents match">Try another title, or show all documents.</EmptyState>
           ) : (
-            <ul className="divide-y divide-line border-y border-line">
+            <ul className="divide-y divide-line rounded-lg border border-line bg-surface px-4 shadow-card">
               {visible.map((doc) => (
                 <li key={doc.id}>
                   <Link href={`${base}/${doc.id}`} className="group flex items-center gap-3 px-1 py-3.5">
-                    <FileText size={20} aria-hidden className="shrink-0 text-ink-soft" />
+                    <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-md bg-teal-wash text-teal"><FileText size={20} /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-semibold break-words group-hover:underline">{doc.title}</span>
                       <span className="block text-[0.9375rem] text-ink-soft">

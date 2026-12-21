@@ -63,15 +63,15 @@ export default function TeamPage() {
           {visible.length === 0 ? (
             <EmptyState title="Nobody matches">Try part of a name, email or job title.</EmptyState>
           ) : (
-            <ul className="grid grid-cols-1 gap-x-10 sm:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {visible.map((m) => (
-                <li key={m.id} className="border-b border-line">
+                <li key={m.id}>
                   <button
                     type="button"
                     onClick={() => router.push(`${pathname}?person=${m.id}`, { scroll: false })}
-                    className="group flex w-full items-center gap-3 py-3 text-left"
+                    className="group flex w-full items-center gap-3.5 rounded-lg border border-line bg-surface p-4 text-left shadow-card transition-shadow hover:shadow-lift"
                   >
-                    <Avatar name={m.name} src={m.avatar} size="md" online={online.has(m.id)} />
+                    <Avatar name={m.name} src={m.avatar} size="lg" online={online.has(m.id)} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold group-hover:underline">{m.name}{m.id === me?.id && ' (you)'}</span>
                       <span className="block truncate text-[0.9375rem] text-ink-soft">

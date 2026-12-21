@@ -4,17 +4,41 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Pin, Plus } from 'lucide-react';
 import { LeaveDecision } from '@/components/leave/LeaveDecision';
+import { CatchUp } from '@/components/plan/CatchUp';
+import { ClashNote } from '@/components/plan/HandoverDialog';
+import { QuickAdd } from '@/components/tasks/QuickAdd';
 import { Avatar } from '@/components/ui/Avatar';
 import { PriorityBadge } from '@/components/ui/Badge';
 import { Button, IconButton } from '@/components/ui/Button';
-import { EmptyState, ErrorState, PageHeader, Skeleton, SkeletonList } from '@/components/ui/Page';
+import { EmptyState, ErrorState, Panel, Skeleton, SkeletonList } from '@/components/ui/Page';
 import { WeekStrip } from '@/components/week/WeekStrip';
 import { trpc } from '@/lib/trpc/client';
 import {
-  addDays, cn, describeDue, formatDayRange, formatRelativeTime, isManagerRole,
+  addDays, cn, dayKey, describeDue, formatDay, formatDayRange, formatRelativeTime, isManagerRole,
   LEAVE_TYPE_LABEL, startOfWeek, todayAsDay,
 } from '@/lib/utils';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+
+/** "5 tasks are due, 2 of them urgent. Milo is away Tuesday to Wednesday." */
+function describeWeek(
+  due: { priority: string }[], away: { user: { id: string; name: string }; startDate: Date; endDate: Date }[],
+  week: { from: Date; to: Date }, meId?: string,
+): string {
+  const urgent = due.filter((t) => t.priority === 'URGENT').length;
+  const work = due.length === 0
+    ? 'Nothing is due.'
+    : `${due.length === 1 ? '1 task is' : `${due.length} tasks are`} due${urgent ? `, ${urgent === due.length ? 'all' : urgent} urgent` : ''}.`;
+  if (away.length === 0) return `${work} Everyone is in.`;
+  if (away.length > 2) return `${work} ${new Set(away.map((l) => l.user.id)).size} people are away for part of the week.`;
+  const weekday = (day: Date) => formatDay(day, { weekday: 'long' });
+  const absences = away.map((l) => {
+    const start = l.startDate > week.from ? l.startDate : week.from;
+    const end = l.endDate < week.to ? l.endDate : week.to;
+    const days = dayKey(start) === dayKey(end) ? `on ${weekday(start)}` : `${weekday(start)} to ${weekday(end)}`;
+    return `${l.user.id === meId ? 'You are' : `${l.user.name.split(' ')[0]} is`} away ${days}.`;
+  });
+  return [work, ...absences].join(' ');
+}
 
 export default function DashboardPage() {
   const { workspaceSlug, workspaceRole } = useWorkspaceStore();
@@ -30,6 +54,9 @@ export default function DashboardPage() {
   const away = trpc.leaves.calendar.useQuery(range);
   const mine = trpc.tasks.mine.useQuery();
   const approvals = trpc.leaves.list.useQuery({ all: true, status: 'PENDING' }, { enabled: isManager });
+  const { data: me } = trpc.users.me.useQuery();
+  const { data: myLeave } = trpc.leaves.list.useQuery({ all: false, status: 'APPROVED' });
+  const nextLeave = myLeave?.filter((l) => l.endDate >= today).sort((a, b) => a.startDate.getTime() - b.startDate.getTime())[0];
   const announcements = trpc.announcements.list.useQuery({ limit: 4 });
 
   const weekLoading = due.isLoading || away.isLoading;
@@ -40,56 +67,72 @@ export default function DashboardPage() {
 
   const title = offset === 0 ? 'This week' : offset === 1 ? 'Next week' : offset === -1 ? 'Last week' : 'Week';
 
+  const summary = weekLoading || weekFailed ? null : describeWeek(due.data ?? [], away.data ?? [], range, me?.id);
+
   return (
     <>
-      <PageHeader
-        title={title}
-        description={formatDayRange(weekStart, range.to)}
-        actions={
-          <>
+      <section data-theme="dark" className="-mx-4 -mt-6 bg-band px-4 pt-6 pb-5 sm:mx-0 sm:mt-0 sm:rounded-lg sm:p-6 lg:p-8 short:-mt-4 sm:short:mt-0">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <div className="min-w-0 max-w-2xl">
+            <h1 className="text-[2rem]">{title}</h1>
+            <p className="text-ink-soft">{formatDayRange(weekStart, range.to)}</p>
+            {summary && <p className="mt-3 text-xl leading-snug text-pretty">{summary}</p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             {offset !== 0 && <Button variant="quiet" onClick={() => setOffset(0)}>Back to this week</Button>}
             <IconButton label="Previous week" variant="secondary" onClick={() => setOffset((o) => o - 1)}><ChevronLeft size={18} /></IconButton>
             <IconButton label="Next week" variant="secondary" onClick={() => setOffset((o) => o + 1)}><ChevronRight size={18} /></IconButton>
             <Button asChild><Link href={`${base}/tasks?new=1`}><Plus size={18} aria-hidden /> New task</Link></Button>
-          </>
-        }
-      />
+          </div>
+        </div>
+        <QuickAdd className="mb-4" />
 
-      {weekFailed ? (
-        <ErrorState onRetry={() => { void due.refetch(); void away.refetch(); }} />
-      ) : weekLoading ? (
-        <Skeleton className="h-60" />
-      ) : (
-        <WeekStrip
-          weekStart={weekStart}
-          today={today}
-          moreHref={`${base}/tasks`}
-          tasks={(due.data ?? []).map((t) => ({
-            id: t.id,
-            title: t.title,
-            dueDate: t.dueDate!,
-            urgent: t.priority === 'URGENT',
-            href: `${base}/tasks?task=${t.id}`,
-          }))}
-          absences={(away.data ?? []).map((l) => ({
-            id: l.id, name: l.user.name, startDate: l.startDate, endDate: l.endDate,
-          }))}
-        />
-      )}
+        {weekFailed ? (
+          <ErrorState onRetry={() => { void due.refetch(); void away.refetch(); }} />
+        ) : weekLoading ? (
+          <Skeleton className="h-64" />
+        ) : (
+          <WeekStrip
+            className="theme-page border-transparent"
+            weekStart={weekStart}
+            today={today}
+            moreHref={`${base}/tasks`}
+            tasks={(due.data ?? []).map((t) => ({
+              id: t.id,
+              title: t.title,
+              dueDate: t.dueDate!,
+              urgent: t.priority === 'URGENT',
+              assignee: t.assignee,
+              href: `${base}/tasks?task=${t.id}`,
+            }))}
+            absences={(away.data ?? []).map((l) => ({
+              id: l.id, name: l.user.name, startDate: l.startDate, endDate: l.endDate,
+            }))}
+          />
+        )}
+      </section>
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <section aria-labelledby="needs-you">
-          <h2 id="needs-you" className="mb-2 text-xl">Needs you</h2>
+      <CatchUp base={base} />
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Panel aria-labelledby="needs-you" className="self-start p-5">
+          <h2 id="needs-you" className="mb-3 text-xl">Needs you</h2>
+          {nextLeave && me && (
+            <ClashNote
+              className="mb-3"
+              away={{ userId: me.id, name: me.name, isMe: true, startDate: nextLeave.startDate, endDate: nextLeave.endDate }}
+            />
+          )}
           {needsLoading ? (
             <SkeletonList rows={3} />
           ) : mine.isError || approvals.isError ? (
             <ErrorState onRetry={() => { void mine.refetch(); if (isManager) void approvals.refetch(); }} />
           ) : pending.length + tasks.length === 0 ? (
-            <EmptyState title="Nothing is waiting on you">
+            <EmptyState title="Nothing is waiting on you" className="border-0 px-0 py-2">
               Tasks assigned to you{isManager ? ' and leave requests to review' : ''} will appear here.
             </EmptyState>
           ) : (
-            <ul className="divide-y divide-line border-y border-line">
+            <ul className="-mb-2 divide-y divide-line border-t border-line">
               {pending.map((leave) => (
                 <li key={leave.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
                   <Avatar name={leave.user.name} src={leave.user.avatar} />
@@ -118,9 +161,9 @@ export default function DashboardPage() {
               })}
             </ul>
           )}
-        </section>
+        </Panel>
 
-        <section aria-labelledby="announcements">
+        <Panel aria-labelledby="announcements" className="self-start p-5">
           <div className="mb-2 flex items-baseline justify-between gap-3">
             <h2 id="announcements" className="text-xl">Announcements</h2>
             <Link href={`${base}/announcements`} className="text-[0.9375rem] text-teal underline">See all</Link>
@@ -147,7 +190,7 @@ export default function DashboardPage() {
               ))}
             </ul>
           )}
-        </section>
+        </Panel>
       </div>
     </>
   );
